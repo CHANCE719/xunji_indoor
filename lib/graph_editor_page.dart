@@ -26,6 +26,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   bool _dirty = false;
   List<GraphNode> _nodes = [];
   List<GraphEdge> _edges = [];
+  List<List<Offset>> _footprint = const [];
   _EditMode _mode = _EditMode.add;
   String? _selectedId;
   String? _connectFromId;
@@ -52,6 +53,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       setState(() {
         _nodes = List.of(graph.nodes);
         _edges = List.of(graph.edges);
+        _footprint = graph.footprint;
         _loading = false;
         _dirty = false;
         _selectedId = null;
@@ -275,7 +277,11 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(28),
               child: RouteCanvas(
-                graph: FloorGraph(nodes: _nodes, edges: _edges),
+                graph: FloorGraph(
+                  nodes: _nodes,
+                  edges: _edges,
+                  footprint: _footprint,
+                ),
                 selectedNodeId: _selectedId,
                 onNodeTap: _handleNodeTap,
                 onEmptyTap: _mode == _EditMode.add ? _addNodeAt : null,

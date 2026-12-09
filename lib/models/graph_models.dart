@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 class GraphNode {
   final String id;
   final String floorId;
@@ -60,7 +62,14 @@ class FloorGraph {
   final List<GraphNode> nodes;
   final List<GraphEdge> edges;
 
-  const FloorGraph({required this.nodes, required this.edges});
+  /// 重建时扫描到的区域轮廓（世界坐标），用于在画布上画路网背景。
+  final List<List<Offset>> footprint;
+
+  const FloorGraph({
+    required this.nodes,
+    required this.edges,
+    this.footprint = const [],
+  });
 
   static const empty = FloorGraph(nodes: [], edges: []);
 
@@ -72,7 +81,26 @@ class FloorGraph {
       edges: (json['edges'] as List<dynamic>? ?? [])
           .map((e) => GraphEdge.fromJson(e as Map<String, dynamic>))
           .toList(),
+      footprint: (json['footprint'] as List<dynamic>? ?? [])
+          .whereType<List<dynamic>>()
+          .map(_parsePolygon)
+          .whereType<List<Offset>>()
+          .toList(),
     );
+  }
+
+  static List<Offset>? _parsePolygon(List<dynamic> raw) {
+    final points = <Offset>[];
+    for (final item in raw) {
+      if (item is List && item.length >= 2) {
+        final x = item[0];
+        final y = item[1];
+        if (x is num && y is num) {
+          points.add(Offset(x.toDouble(), y.toDouble()));
+        }
+      }
+    }
+    return points.length >= 3 ? points : null;
   }
 }
 

@@ -30,30 +30,48 @@ class RouteCanvas extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
-        final transform = CanvasTransform.compute(size, graph.nodes);
-        return GestureDetector(
-          onTapDown: onNodeTap == null && onEmptyTap == null
-              ? null
-              : (details) {
-                  final node =
-                      transform.hitTest(details.localPosition, graph.nodes);
-                  if (node != null) {
-                    onNodeTap?.call(node);
-                  } else {
-                    onEmptyTap?.call(transform.toGraph(details.localPosition));
-                  }
-                },
-          child: CustomPaint(
-            size: size,
-            painter: _GraphPainter(
-              graph: graph,
-              transform: transform,
-              routeNodeIds: routeNodeIds,
-              startNodeId: startNodeId,
-              endNodeId: endNodeId,
-              selectedNodeId: selectedNodeId,
+        final transform = CanvasTransform.compute(
+          size,
+          graph.nodes,
+          footprint: graph.footprint,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              onTapDown: onNodeTap == null && onEmptyTap == null
+                  ? null
+                  : (details) {
+                      final node = transform.hitTest(
+                          details.localPosition, graph.nodes);
+                      if (node != null) {
+                        onNodeTap?.call(node);
+                      } else {
+                        onEmptyTap
+                            ?.call(transform.toGraph(details.localPosition));
+                      }
+                    },
+              child: CustomPaint(
+                size: size,
+                painter: _GraphPainter(
+                  graph: graph,
+                  transform: transform,
+                  routeNodeIds: routeNodeIds,
+                  startNodeId: startNodeId,
+                  endNodeId: endNodeId,
+                  selectedNodeId: selectedNodeId,
+                ),
+              ),
             ),
-          ),
+            if (graph.nodes.isNotEmpty)
+              Positioned(
+                left: 10,
+                bottom: 10,
+                child: IgnorePointer(
+                  child: _MapLegend(showFootprint: graph.footprint.isNotEmpty),
+                ),
+              ),
+          ],
         );
       },
     );
@@ -71,18 +89,35 @@ class CanvasTransform {
     required this.offsetY,
   });
 
-  static CanvasTransform compute(Size size, List<GraphNode> nodes,
-      {double padding = 28}) {
-    if (nodes.isEmpty) {
-      return const CanvasTransform(scale: 1, offsetX: 0, offsetY: 0);
+  static CanvasTransform compute(
+    Size size,
+    List<GraphNode> nodes, {
+    List<List<Offset>> footprint = const [],
+    double padding = 28,
+  }) {
+    double minX = double.infinity;
+    double maxX = -double.infinity;
+    double minY = double.infinity;
+    double maxY = -double.infinity;
+
+    void include(double x, double y) {
+      minX = math.min(minX, x);
+      maxX = math.max(maxX, x);
+      minY = math.min(minY, y);
+      maxY = math.max(maxY, y);
     }
-    double minX = nodes.first.x, maxX = nodes.first.x;
-    double minY = nodes.first.y, maxY = nodes.first.y;
+
     for (final node in nodes) {
-      minX = math.min(minX, node.x);
-      maxX = math.max(maxX, node.x);
-      minY = math.min(minY, node.y);
-      maxY = math.max(maxY, node.y);
+      include(node.x, node.y);
+    }
+    for (final polygon in footprint) {
+      for (final point in polygon) {
+        include(point.dx, point.dy);
+      }
+    }
+
+    if (!minX.isFinite) {
+      return const CanvasTransform(scale: 1, offsetX: 0, offsetY: 0);
     }
     final width = math.max(maxX - minX, 0.5);
     final height = math.max(maxY - minY, 0.5);
@@ -94,8 +129,10 @@ class CanvasTransform {
     return CanvasTransform(scale: scale, offsetX: offsetX, offsetY: offsetY);
   }
 
-  Offset toScreen(GraphNode node) =>
-      Offset(offsetX + node.x * scale, offsetY + node.y * scale);
+  Offset toScreen(GraphNode node) => worldToScreen(Offset(node.x, node.y));
+
+  Offset worldToScreen(Offset world) =>
+      Offset(offsetX + world.dx * scale, offsetY + world.dy * scale);
 
   Offset toGraph(Offset screen) =>
       Offset((screen.dx - offsetX) / scale, (screen.dy - offsetY) / scale);
@@ -145,6 +182,8 @@ class _GraphPainter extends CustomPainter {
     for (double y = 0; y < size.height; y += 40) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
+
+    _drawFootprint(canvas);
 
     final nodeById = {for (final node in graph.nodes) node.id: node};
 
@@ -243,6 +282,37 @@ class _GraphPainter extends CustomPainter {
     }
   }
 
+  void _drawFootprint(Canvas canvas) {
+    if (graph.footprint.isEmpty) return;
+    final path = Path();
+    var hasPoint = false;
+    for (final polygon in graph.footprint) {
+      if (polygon.length < 3) continue;
+      final first = transform.worldToScreen(polygon.first);
+      path.moveTo(first.dx, first.dy);
+      for (final point in polygon.skip(1)) {
+        final screen = transform.worldToScreen(point);
+        path.lineTo(screen.dx, screen.dy);
+      }
+      path.close();
+      hasPoint = true;
+    }
+    if (!hasPoint) return;
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFFDCE8F5).withOpacity(.85)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFFA9C3E0)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
   void _drawLabel(Canvas canvas, Offset center, String text, bool emphasized) {
     final painter = TextPainter(
       text: TextSpan(
@@ -262,4 +332,84 @@ class _GraphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GraphPainter oldDelegate) => true;
+}
+
+class _MapLegend extends StatelessWidget {
+  final bool showFootprint;
+
+  const _MapLegend({required this.showFootprint});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(.88),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE3EFFF)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showFootprint)
+            _row(
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCE8F5),
+                  border: Border.all(color: const Color(0xFFA9C3E0)),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              '扫描范围',
+            ),
+          _row(
+            Container(
+              width: 14,
+              height: 3,
+              decoration: BoxDecoration(
+                color: const Color(0xFFB8CCE6),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            '走廊通道',
+          ),
+          _row(
+            Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(
+                color: XunJiColors.blue,
+                shape: BoxShape.circle,
+              ),
+            ),
+            '路口 / 端点',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(Widget swatch, String label) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(width: 14, child: Center(child: swatch)),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              color: Color(0xFF5B6B7F),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
