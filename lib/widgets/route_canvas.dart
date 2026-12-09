@@ -34,6 +34,7 @@ class RouteCanvas extends StatelessWidget {
           size,
           graph.nodes,
           footprint: graph.footprint,
+          cameraPath: graph.cameraPath,
         );
         return GestureDetector(
           onTapDown: onNodeTap == null && onEmptyTap == null
@@ -47,15 +48,17 @@ class RouteCanvas extends StatelessWidget {
                     onEmptyTap?.call(transform.toGraph(details.localPosition));
                   }
                 },
-          child: CustomPaint(
-            size: size,
-            painter: _GraphPainter(
-              graph: graph,
-              transform: transform,
-              routeNodeIds: routeNodeIds,
-              startNodeId: startNodeId,
-              endNodeId: endNodeId,
-              selectedNodeId: selectedNodeId,
+          child: ClipRect(
+            child: CustomPaint(
+              size: size,
+              painter: _GraphPainter(
+                graph: graph,
+                transform: transform,
+                routeNodeIds: routeNodeIds,
+                startNodeId: startNodeId,
+                endNodeId: endNodeId,
+                selectedNodeId: selectedNodeId,
+              ),
             ),
           ),
         );
@@ -79,6 +82,7 @@ class CanvasTransform {
     Size size,
     List<GraphNode> nodes, {
     List<List<Offset>> footprint = const [],
+    List<Offset> cameraPath = const [],
     double padding = 38,
   }) {
     double minX = double.infinity;
@@ -100,6 +104,9 @@ class CanvasTransform {
       for (final point in polygon) {
         include(point.dx, point.dy);
       }
+    }
+    for (final point in cameraPath) {
+      include(point.dx, point.dy);
     }
 
     if (!minX.isFinite) {
@@ -435,13 +442,14 @@ class RouteCanvasLegend extends StatelessWidget {
       ),
     );
 
-    // 横向滚动，避免图例在窄屏上换行把卡片撑高。
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    // 画布宽度有限，用 FittedBox 保证图例始终单行显示，不换行也不被裁掉。
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
       child: Row(
         children: [
           for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(width: 18),
+            if (i > 0) const SizedBox(width: 16),
             items[i],
           ],
         ],
