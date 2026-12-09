@@ -134,6 +134,12 @@ class _HomePageState extends State<HomePage> {
                             fontWeight: FontWeight.w900,
                             letterSpacing: -1)),
                   ),
+                  XunJiCircleIconButton(
+                    icon: Icons.smart_toy_rounded,
+                    onTap: () =>
+                        Navigator.pushNamed(context, '/assistant'),
+                  ),
+                  const SizedBox(width: 10),
                   XunJiAvatar(
                     url: userManager.isLoggedIn
                         ? userManager.currentUser?.avatarUrl
@@ -177,24 +183,12 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
               const SizedBox(height: 22),
-              const XunJiSectionHeader(title: '常用功能'),
-              const SizedBox(height: 14),
               FrostCard(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    XunJiMiniAction(
-                        label: '采集建图',
-                        icon: Icons.videocam_rounded,
-                        color: XunJiColors.coral,
-                        onTap: () => widget.onOpenTab(2)),
-                    XunJiMiniAction(
-                        label: '地图导航',
-                        icon: Icons.map_rounded,
-                        color: XunJiColors.blue,
-                        onTap: () => widget.onOpenTab(1)),
                     XunJiMiniAction(
                         label: '历史记录',
                         icon: Icons.history_rounded,

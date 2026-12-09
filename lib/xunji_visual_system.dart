@@ -161,7 +161,7 @@ class XunJiTopBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (showBack)
-          _CircleIconButton(
+          XunJiCircleIconButton(
               icon: Icons.arrow_back_ios_new_rounded,
               onTap: () => Navigator.maybePop(context)),
         if (showBack) const SizedBox(width: 12),
@@ -192,10 +192,10 @@ class XunJiTopBar extends StatelessWidget {
   }
 }
 
-class _CircleIconButton extends StatelessWidget {
+class XunJiCircleIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
-  const _CircleIconButton({required this.icon, required this.onTap});
+  const XunJiCircleIconButton({super.key, required this.icon, required this.onTap});
   @override
   Widget build(BuildContext context) {
     return InkWell(

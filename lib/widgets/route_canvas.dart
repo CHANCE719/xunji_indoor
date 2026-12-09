@@ -35,46 +35,29 @@ class RouteCanvas extends StatelessWidget {
           graph.nodes,
           footprint: graph.footprint,
         );
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              onTapDown: onNodeTap == null && onEmptyTap == null
-                  ? null
-                  : (details) {
-                      final node = transform.hitTest(
-                          details.localPosition, graph.nodes);
-                      if (node != null) {
-                        onNodeTap?.call(node);
-                      } else {
-                        onEmptyTap
-                            ?.call(transform.toGraph(details.localPosition));
-                      }
-                    },
-              child: CustomPaint(
-                size: size,
-                painter: _GraphPainter(
-                  graph: graph,
-                  transform: transform,
-                  routeNodeIds: routeNodeIds,
-                  startNodeId: startNodeId,
-                  endNodeId: endNodeId,
-                  selectedNodeId: selectedNodeId,
-                ),
-              ),
+        return GestureDetector(
+          onTapDown: onNodeTap == null && onEmptyTap == null
+              ? null
+              : (details) {
+                  final node =
+                      transform.hitTest(details.localPosition, graph.nodes);
+                  if (node != null) {
+                    onNodeTap?.call(node);
+                  } else {
+                    onEmptyTap?.call(transform.toGraph(details.localPosition));
+                  }
+                },
+          child: CustomPaint(
+            size: size,
+            painter: _GraphPainter(
+              graph: graph,
+              transform: transform,
+              routeNodeIds: routeNodeIds,
+              startNodeId: startNodeId,
+              endNodeId: endNodeId,
+              selectedNodeId: selectedNodeId,
             ),
-            if (graph.nodes.isNotEmpty)
-              Positioned(
-                left: 10,
-                bottom: 10,
-                child: IgnorePointer(
-                  child: _MapLegend(
-                    showFootprint: graph.footprint.isNotEmpty,
-                    showCameraPath: graph.cameraPath.length > 1,
-                  ),
-                ),
-              ),
-          ],
+          ),
         );
       },
     );
@@ -96,7 +79,7 @@ class CanvasTransform {
     Size size,
     List<GraphNode> nodes, {
     List<List<Offset>> footprint = const [],
-    double padding = 28,
+    double padding = 38,
   }) {
     double minX = double.infinity;
     double maxX = -double.infinity;
@@ -377,102 +360,93 @@ class _GraphPainter extends CustomPainter {
   bool shouldRepaint(covariant _GraphPainter oldDelegate) => true;
 }
 
-class _MapLegend extends StatelessWidget {
+class RouteCanvasLegend extends StatelessWidget {
   final bool showFootprint;
   final bool showCameraPath;
 
-  const _MapLegend({
-    required this.showFootprint,
-    required this.showCameraPath,
+  const RouteCanvasLegend({
+    super.key,
+    this.showFootprint = true,
+    this.showCameraPath = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.88),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE3EFFF)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showFootprint)
-            _row(
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDCE8F5),
-                  border: Border.all(color: const Color(0xFFA9C3E0)),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              '扫描范围',
-            ),
-          if (showCameraPath)
-            _row(
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(
-                  3,
-                  (index) => Container(
-                    width: 3,
-                    height: 2,
-                    margin: const EdgeInsets.only(right: 2),
-                    color: const Color(0xFFE5534B),
-                  ),
-                ),
-              ),
-              '采集轨迹',
-            ),
-          _row(
+    return Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (showFootprint)
+          _item(
             Container(
-              width: 14,
-              height: 3,
+              width: 12,
+              height: 12,
               decoration: BoxDecoration(
-                color: const Color(0xFFB8CCE6),
+                color: const Color(0xFFDCE8F5),
+                border: Border.all(color: const Color(0xFFA9C3E0)),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            '走廊通道',
+            '扫描范围',
           ),
-          _row(
-            Container(
-              width: 8,
-              height: 8,
-              decoration: const BoxDecoration(
-                color: XunJiColors.blue,
-                shape: BoxShape.circle,
+        if (showCameraPath)
+          _item(
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(
+                3,
+                (index) => Container(
+                  width: 3,
+                  height: 2,
+                  margin: const EdgeInsets.only(right: 2),
+                  color: const Color(0xFFE5534B),
+                ),
               ),
             ),
-            '路口 / 端点',
+            '采集轨迹',
           ),
-        ],
-      ),
+        _item(
+          Container(
+            width: 14,
+            height: 3,
+            decoration: BoxDecoration(
+              color: const Color(0xFFB8CCE6),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          '走廊通道',
+        ),
+        _item(
+          Container(
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(
+              color: XunJiColors.blue,
+              shape: BoxShape.circle,
+            ),
+          ),
+          '路口 / 端点',
+        ),
+      ],
     );
   }
 
-  Widget _row(Widget swatch, String label) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(width: 14, child: Center(child: swatch)),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10,
-              color: Color(0xFF5B6B7F),
-              fontWeight: FontWeight.w600,
-            ),
+  Widget _item(Widget swatch, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(width: 14, child: Center(child: swatch)),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            color: XunJiColors.subText,
+            fontWeight: FontWeight.w600,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

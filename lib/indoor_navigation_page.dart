@@ -436,15 +436,22 @@ class NavigationPageState extends State<NavigationPage> {
               ],
             ),
           ),
-          ClipRRect(
-            borderRadius:
-                const BorderRadius.vertical(bottom: Radius.circular(28)),
-            child: SizedBox(
-              height: 320,
-              width: double.infinity,
-              child: _buildCanvas(),
-            ),
+          SizedBox(
+            height: 320,
+            width: double.infinity,
+            child: _buildCanvas(),
           ),
+          if (_graph.nodes.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: RouteCanvasLegend(
+                  showFootprint: _graph.footprint.isNotEmpty,
+                  showCameraPath: _graph.cameraPath.length > 1,
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'ai_assistant_page.dart';
 import 'capture_page.dart';
 import 'config/api_config.dart';
 import 'help_page.dart';
@@ -70,6 +71,7 @@ class MyApp extends StatelessWidget {
               '/settings': (context) => const SettingsPage(),
               '/history': (context) => const HistoryPage(),
               '/help': (context) => const HelpPage(),
+              '/assistant': (context) => const AiAssistantPage(),
               '/privacy': (context) => const PrivacyPolicyPage(),
             },
           );

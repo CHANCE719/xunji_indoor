@@ -262,6 +262,33 @@ class ApiService {
     return _decodeObject(response);
   }
 
+  // ---------------- AI 助手 ----------------
+
+  static Future<String> chatAssistant(
+    List<Map<String, String>> messages,
+  ) async {
+    try {
+      final response = await http
+          .post(
+            ApiConfig.endpoint('/api/assistant/chat'),
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: json.encode({'messages': messages}),
+          )
+          .timeout(const Duration(seconds: 70));
+      final data = _decodeObject(response);
+      final reply = data['reply'];
+      if (reply is! String || reply.trim().isEmpty) {
+        throw ApiException('AI 未返回内容');
+      }
+      return reply;
+    } on TimeoutException {
+      throw ApiException('AI 响应超时，请稍后重试');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('AI 请求失败：$e');
+    }
+  }
+
   // ---------------- 路线 ----------------
 
   static Future<RouteResult> getRoute({
