@@ -107,8 +107,12 @@ class _CapturePageState extends State<CapturePage> {
         });
         return;
       }
+      final camera = cameras.firstWhere(
+        (item) => item.lensDirection == CameraLensDirection.back,
+        orElse: () => cameras.first,
+      );
       final controller = CameraController(
-        cameras.first,
+        camera,
         ResolutionPreset.medium,
         enableAudio: true,
       );
@@ -753,13 +757,19 @@ class _CapturePageState extends State<CapturePage> {
             style: TextStyle(color: Colors.white70)),
       );
     }
+    final previewSize = controller.value.previewSize;
+    if (previewSize == null) {
+      return const Center(
+        child: Text('相机预览不可用',
+            style: TextStyle(color: Colors.white70)),
+      );
+    }
     return ClipRect(
-      child: OverflowBox(
-        alignment: Alignment.center,
-        maxWidth: double.infinity,
-        maxHeight: double.infinity,
-        child: AspectRatio(
-          aspectRatio: controller.value.aspectRatio,
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: previewSize.height,
+          height: previewSize.width,
           child: CameraPreview(controller),
         ),
       ),
