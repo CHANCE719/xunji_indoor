@@ -372,63 +372,80 @@ class RouteCanvasLegend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 16,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (showFootprint)
-          _item(
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDCE8F5),
-                border: Border.all(color: const Color(0xFFA9C3E0)),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            '扫描范围',
-          ),
-        if (showCameraPath)
-          _item(
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List.generate(
-                3,
-                (index) => Container(
-                  width: 3,
-                  height: 2,
-                  margin: const EdgeInsets.only(right: 2),
-                  color: const Color(0xFFE5534B),
-                ),
-              ),
-            ),
-            '采集轨迹',
-          ),
+    final items = <Widget>[];
+    if (showFootprint) {
+      items.add(
         _item(
           Container(
-            width: 14,
-            height: 3,
+            width: 12,
+            height: 12,
             decoration: BoxDecoration(
-              color: const Color(0xFFB8CCE6),
+              color: const Color(0xFFDCE8F5),
+              border: Border.all(color: const Color(0xFFA9C3E0)),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-          '走廊通道',
+          '扫描范围',
         ),
+      );
+    }
+    if (showCameraPath) {
+      items.add(
         _item(
-          Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(
-              color: XunJiColors.blue,
-              shape: BoxShape.circle,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(
+              3,
+              (index) => Container(
+                width: 3,
+                height: 2,
+                margin: const EdgeInsets.only(right: 2),
+                color: const Color(0xFFE5534B),
+              ),
             ),
           ),
-          '路口 / 端点',
+          '采集轨迹',
         ),
-      ],
+      );
+    }
+    items.add(
+      _item(
+        Container(
+          width: 14,
+          height: 3,
+          decoration: BoxDecoration(
+            color: const Color(0xFFB8CCE6),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        '走廊通道',
+      ),
+    );
+    items.add(
+      _item(
+        Container(
+          width: 8,
+          height: 8,
+          decoration: const BoxDecoration(
+            color: XunJiColors.blue,
+            shape: BoxShape.circle,
+          ),
+        ),
+        '路口 / 端点',
+      ),
+    );
+
+    // 横向滚动，避免图例在窄屏上换行把卡片撑高。
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 18),
+            items[i],
+          ],
+        ],
+      ),
     );
   }
 
