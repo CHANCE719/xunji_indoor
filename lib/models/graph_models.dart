@@ -65,10 +65,14 @@ class FloorGraph {
   /// 重建时扫描到的区域轮廓（世界坐标），用于在画布上画路网背景。
   final List<List<Offset>> footprint;
 
+  /// 采集时的相机轨迹（世界坐标）。
+  final List<Offset> cameraPath;
+
   const FloorGraph({
     required this.nodes,
     required this.edges,
     this.footprint = const [],
+    this.cameraPath = const [],
   });
 
   static const empty = FloorGraph(nodes: [], edges: []);
@@ -86,7 +90,23 @@ class FloorGraph {
           .map(_parsePolygon)
           .whereType<List<Offset>>()
           .toList(),
+      cameraPath: _parsePoints(json['cameraPath'] as List<dynamic>?),
     );
+  }
+
+  static List<Offset> _parsePoints(List<dynamic>? raw) {
+    if (raw == null) return const [];
+    final points = <Offset>[];
+    for (final item in raw) {
+      if (item is List && item.length >= 2) {
+        final x = item[0];
+        final y = item[1];
+        if (x is num && y is num) {
+          points.add(Offset(x.toDouble(), y.toDouble()));
+        }
+      }
+    }
+    return points;
   }
 
   static List<Offset>? _parsePolygon(List<dynamic> raw) {

@@ -68,7 +68,10 @@ class RouteCanvas extends StatelessWidget {
                 left: 10,
                 bottom: 10,
                 child: IgnorePointer(
-                  child: _MapLegend(showFootprint: graph.footprint.isNotEmpty),
+                  child: _MapLegend(
+                    showFootprint: graph.footprint.isNotEmpty,
+                    showCameraPath: graph.cameraPath.length > 1,
+                  ),
                 ),
               ),
           ],
@@ -125,17 +128,18 @@ class CanvasTransform {
     final availableHeight = math.max(size.height - padding * 2, 40);
     final scale = math.min(availableWidth / width, availableHeight / height);
     final offsetX = (size.width - width * scale) / 2 - minX * scale;
-    final offsetY = (size.height - height * scale) / 2 - minY * scale;
+    // 世界坐标 v 向上，屏幕 y 向下，这里做一次翻转，避免地图上下镜像。
+    final offsetY = (size.height - height * scale) / 2 + maxY * scale;
     return CanvasTransform(scale: scale, offsetX: offsetX, offsetY: offsetY);
   }
 
   Offset toScreen(GraphNode node) => worldToScreen(Offset(node.x, node.y));
 
   Offset worldToScreen(Offset world) =>
-      Offset(offsetX + world.dx * scale, offsetY + world.dy * scale);
+      Offset(offsetX + world.dx * scale, offsetY - world.dy * scale);
 
   Offset toGraph(Offset screen) =>
-      Offset((screen.dx - offsetX) / scale, (screen.dy - offsetY) / scale);
+      Offset((screen.dx - offsetX) / scale, (offsetY - screen.dy) / scale);
 
   GraphNode? hitTest(Offset position, List<GraphNode> nodes) {
     GraphNode? best;
@@ -184,6 +188,7 @@ class _GraphPainter extends CustomPainter {
     }
 
     _drawFootprint(canvas);
+    _drawCameraPath(canvas);
 
     final nodeById = {for (final node in graph.nodes) node.id: node};
 
@@ -313,6 +318,44 @@ class _GraphPainter extends CustomPainter {
     );
   }
 
+  void _drawCameraPath(Canvas canvas) {
+    final points = graph.cameraPath;
+    if (points.length < 2) return;
+    final path = Path();
+    final first = transform.worldToScreen(points.first);
+    path.moveTo(first.dx, first.dy);
+    for (final point in points.skip(1)) {
+      final screen = transform.worldToScreen(point);
+      path.lineTo(screen.dx, screen.dy);
+    }
+    _drawDashedPath(
+      canvas,
+      path,
+      Paint()
+        ..color = const Color(0xFFE5534B).withOpacity(.75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  void _drawDashedPath(
+    Canvas canvas,
+    Path path,
+    Paint paint, {
+    double dash = 6,
+    double gap = 5,
+  }) {
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = math.min(distance + dash, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance = next + gap;
+      }
+    }
+  }
+
   void _drawLabel(Canvas canvas, Offset center, String text, bool emphasized) {
     final painter = TextPainter(
       text: TextSpan(
@@ -336,8 +379,12 @@ class _GraphPainter extends CustomPainter {
 
 class _MapLegend extends StatelessWidget {
   final bool showFootprint;
+  final bool showCameraPath;
 
-  const _MapLegend({required this.showFootprint});
+  const _MapLegend({
+    required this.showFootprint,
+    required this.showCameraPath,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -364,6 +411,22 @@ class _MapLegend extends StatelessWidget {
                 ),
               ),
               '扫描范围',
+            ),
+          if (showCameraPath)
+            _row(
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(
+                  3,
+                  (index) => Container(
+                    width: 3,
+                    height: 2,
+                    margin: const EdgeInsets.only(right: 2),
+                    color: const Color(0xFFE5534B),
+                  ),
+                ),
+              ),
+              '采集轨迹',
             ),
           _row(
             Container(

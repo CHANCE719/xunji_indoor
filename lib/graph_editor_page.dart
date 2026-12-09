@@ -27,6 +27,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   List<GraphNode> _nodes = [];
   List<GraphEdge> _edges = [];
   List<List<Offset>> _footprint = const [];
+  List<Offset> _cameraPath = const [];
   _EditMode _mode = _EditMode.add;
   String? _selectedId;
   String? _connectFromId;
@@ -54,6 +55,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         _nodes = List.of(graph.nodes);
         _edges = List.of(graph.edges);
         _footprint = graph.footprint;
+        _cameraPath = graph.cameraPath;
         _loading = false;
         _dirty = false;
         _selectedId = null;
@@ -281,6 +283,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                   nodes: _nodes,
                   edges: _edges,
                   footprint: _footprint,
+                  cameraPath: _cameraPath,
                 ),
                 selectedNodeId: _selectedId,
                 onNodeTap: _handleNodeTap,
