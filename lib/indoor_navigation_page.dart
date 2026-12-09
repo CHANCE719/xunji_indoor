@@ -1,0 +1,749 @@
+import 'package:flutter/material.dart';
+
+import 'graph_editor_page.dart';
+import 'models/building.dart';
+import 'models/graph_models.dart';
+import 'services/api_service.dart';
+import 'services/history_manager.dart';
+import 'widgets/route_canvas.dart';
+import 'xunji_visual_system.dart';
+
+class NavigationPage extends StatefulWidget {
+  final VoidCallback? onOpenCapture;
+
+  const NavigationPage({super.key, this.onOpenCapture});
+
+  @override
+  State<NavigationPage> createState() => NavigationPageState();
+}
+
+class NavigationPageState extends State<NavigationPage> {
+  bool _buildingsLoading = true;
+  String? _buildingsError;
+  List<Building> _buildings = [];
+  Building? _selectedBuilding;
+
+  bool _floorsLoading = false;
+  String? _floorsError;
+  List<FloorInfo> _floors = [];
+  FloorInfo? _selectedFloor;
+
+  bool _graphLoading = false;
+  String? _graphError;
+  FloorGraph _graph = FloorGraph.empty;
+
+  String? _startNodeId;
+  String? _endNodeId;
+  RouteResult? _route;
+  bool _routeLoading = false;
+  String? _routeError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBuildings();
+  }
+
+  Future<void> reload() => _loadBuildings();
+
+  Future<void> _loadBuildings() async {
+    setState(() {
+      _buildingsLoading = true;
+      _buildingsError = null;
+    });
+    try {
+      final buildings = await ApiService.getBuildings();
+      if (!mounted) return;
+      Building? target;
+      for (final building in buildings) {
+        if (building.id == _selectedBuilding?.id) {
+          target = building;
+          break;
+        }
+      }
+      target ??= buildings.isEmpty ? null : buildings.first;
+      setState(() {
+        _buildings = buildings;
+        _buildingsLoading = false;
+      });
+      if (target == null) {
+        setState(() {
+          _selectedBuilding = null;
+          _floors = [];
+          _selectedFloor = null;
+          _graph = FloorGraph.empty;
+          _route = null;
+        });
+      } else {
+        await _selectBuilding(target);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _buildingsError = e.toString();
+        _buildingsLoading = false;
+      });
+    }
+  }
+
+  Future<void> _selectBuilding(Building building) async {
+    setState(() {
+      _selectedBuilding = building;
+      _floors = [];
+      _selectedFloor = null;
+      _graph = FloorGraph.empty;
+      _startNodeId = null;
+      _endNodeId = null;
+      _route = null;
+      _routeError = null;
+    });
+    await _loadFloors(building.id);
+  }
+
+  Future<void> _loadFloors(String buildingId) async {
+    setState(() {
+      _floorsLoading = true;
+      _floorsError = null;
+    });
+    try {
+      final floors = await ApiService.getFloors(buildingId);
+      if (!mounted) return;
+      setState(() {
+        _floors = floors;
+        _floorsLoading = false;
+      });
+      if (floors.isNotEmpty) {
+        await _selectFloor(floors.first);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _floorsError = e.toString();
+        _floorsLoading = false;
+      });
+    }
+  }
+
+  Future<void> _selectFloor(FloorInfo floor) async {
+    setState(() {
+      _selectedFloor = floor;
+      _graph = FloorGraph.empty;
+      _startNodeId = null;
+      _endNodeId = null;
+      _route = null;
+      _routeError = null;
+    });
+    await _loadGraph();
+  }
+
+  Future<void> _loadGraph() async {
+    final floor = _selectedFloor;
+    if (floor == null) return;
+    setState(() {
+      _graphLoading = true;
+      _graphError = null;
+    });
+    try {
+      final graph = await ApiService.getGraph(floor.id);
+      if (!mounted) return;
+      setState(() {
+        _graph = graph;
+        _graphLoading = false;
+        if (!graph.nodes.any((node) => node.id == _startNodeId)) {
+          _startNodeId = null;
+        }
+        if (!graph.nodes.any((node) => node.id == _endNodeId)) {
+          _endNodeId = null;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _graphError = e.toString();
+        _graphLoading = false;
+      });
+    }
+  }
+
+  Future<void> _openGraphEditor() async {
+    final floor = _selectedFloor;
+    if (floor == null) return;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => GraphEditorPage(floor: floor)),
+    );
+    if (changed == true && mounted) {
+      await _loadGraph();
+    }
+  }
+
+  void _handleNodeTap(GraphNode node) {    setState(() {
+      _route = null;
+      _routeError = null;
+      if (_startNodeId == null || _endNodeId != null) {
+        _startNodeId = node.id;
+        _endNodeId = null;
+      } else if (node.id != _startNodeId) {
+        _endNodeId = node.id;
+      }
+    });
+  }
+
+  Future<void> _calculateRoute() async {
+    final building = _selectedBuilding;
+    final start = _startNodeId;
+    final end = _endNodeId;
+    if (building == null || start == null || end == null) return;
+    setState(() {
+      _routeLoading = true;
+      _routeError = null;
+    });
+    try {
+      final route = await ApiService.getRoute(
+        buildingId: building.id,
+        startNodeId: start,
+        endNodeId: end,
+      );
+      if (!mounted) return;
+      setState(() {
+        _route = route;
+        _routeLoading = false;
+      });
+      await HistoryManager().addHistoryItem(
+        type: '室内导航',
+        title: '路线计算',
+        description:
+            '${route.nodes.isEmpty ? '起点' : _nodeLabel(route.nodes.first)} → '
+            '${route.nodes.isEmpty ? '终点' : _nodeLabel(route.nodes.last)}，'
+            '${route.distanceMeters.toStringAsFixed(1)} 米',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _routeError = e.toString();
+        _routeLoading = false;
+      });
+    }
+  }
+
+  String _nodeLabel(GraphNode node) {
+    if (node.name.isNotEmpty) {
+      return node.name;
+    }
+    final type = node.type == 'corridor'
+        ? '通道'
+        : node.type == 'door'
+            ? '门'
+            : node.type == 'stairs'
+                ? '楼梯'
+                : '节点';
+    final shortId =
+        node.id.length > 6 ? node.id.substring(0, 6) : node.id;
+    return '$type $shortId';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return XunJiScaffold(
+      title: '室内导航',
+      subtitle: '选择楼层与起终点，计算真实路网路线',
+      showBack: false,
+      actions: [
+        _RoundAction(
+          icon: Icons.refresh_rounded,
+          onTap: () {
+            _loadBuildings();
+          },
+        ),
+      ],
+      child: _buildContent(),
+    );
+  }
+
+  Widget _buildContent() {
+    if (_buildingsLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_buildingsError != null) {
+      return _errorCard(_buildingsError!, _loadBuildings);
+    }
+    if (_buildings.isEmpty) {
+      return Center(
+        child: FrostCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.map_outlined,
+                  size: 64, color: XunJiColors.blue),
+              const SizedBox(height: 12),
+              const Text('还没有建筑地图',
+                  style: TextStyle(
+                      color: XunJiColors.ink,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900)),
+              const SizedBox(height: 6),
+              const Text('先在“采集”页新建建筑和楼层，上传视频生成路网',
+                  textAlign: TextAlign.center,
+                  style:
+                      TextStyle(color: XunJiColors.subText, fontSize: 13)),
+              const SizedBox(height: 16),
+              XunJiPrimaryButton(
+                text: '去采集建图',
+                icon: Icons.videocam_rounded,
+                onPressed: widget.onOpenCapture,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildBuildingSelector(),
+          const SizedBox(height: 14),
+          _buildFloorSelector(),
+          const SizedBox(height: 16),
+          _buildCanvasCard(),
+          const SizedBox(height: 14),
+          _buildNodeSelectors(),
+          const SizedBox(height: 14),
+          XunJiPrimaryButton(
+            text: _routeLoading ? '正在计算...' : '计算路线',
+            icon: _routeLoading ? null : Icons.alt_route_rounded,
+            onPressed: (_startNodeId == null || _endNodeId == null || _routeLoading)
+                ? null
+                : _calculateRoute,
+          ),
+          if (_routeError != null) ...[
+            const SizedBox(height: 12),
+            _errorCard(_routeError!, null),
+          ],
+          if (_route != null) ...[
+            const SizedBox(height: 16),
+            _buildRouteResult(),
+          ],
+          const SizedBox(height: 100),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBuildingSelector() {
+    return FrostCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          value: _selectedBuilding?.id,
+          hint: const Text('选择建筑'),
+          items: _buildings
+              .map((building) => DropdownMenuItem(
+                    value: building.id,
+                    child: Text(building.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: XunJiColors.ink,
+                            fontWeight: FontWeight.w700)),
+                  ))
+              .toList(),
+          onChanged: (id) {
+            if (id == null) return;
+            final building =
+                _buildings.firstWhere((element) => element.id == id);
+            _selectBuilding(building);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFloorSelector() {
+    if (_floorsLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: LinearProgressIndicator(minHeight: 3),
+      );
+    }
+    if (_floorsError != null) {
+      return _errorCard(_floorsError!, () {
+        final building = _selectedBuilding;
+        if (building != null) _loadFloors(building.id);
+      });
+    }
+    if (_floors.isEmpty) {
+      return FrostCard(
+        child: Text('该建筑还没有楼层，请先在“采集”页新增楼层',
+            style: TextStyle(color: XunJiColors.subText)),
+      );
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: _floors.map((floor) {
+          final selected = floor.id == _selectedFloor?.id;
+          return Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: FrostCard(
+              radius: 18,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              tint: selected
+                  ? XunJiColors.blue.withOpacity(.15)
+                  : Colors.white.withOpacity(.8),
+              onTap: () => _selectFloor(floor),
+              child: Text(
+                '${floor.level} 层 · ${floor.name}',
+                style: TextStyle(
+                  color: selected ? XunJiColors.blue : XunJiColors.ink,
+                  fontWeight:
+                      selected ? FontWeight.w900 : FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildCanvasCard() {
+    final floor = _selectedFloor;
+    return FrostCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 10, 8, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    floor == null ? '路网预览' : '${floor.name} 路网',
+                    style: const TextStyle(
+                        color: XunJiColors.ink,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: floor == null ? null : _openGraphEditor,
+                  icon: const Icon(Icons.edit_road_rounded, size: 18),
+                  label: const Text('编辑路网'),
+                ),
+              ],
+            ),
+          ),
+          ClipRRect(
+            borderRadius:
+                const BorderRadius.vertical(bottom: Radius.circular(28)),
+            child: SizedBox(
+              height: 320,
+              width: double.infinity,
+              child: _buildCanvas(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCanvas() {
+    if (_graphLoading) {
+      return const ColoredBox(
+        color: Color(0xFFF7FBFF),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_graphError != null) {
+      return ColoredBox(
+        color: const Color(0xFFF7FBFF),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_rounded,
+                    color: XunJiColors.coral, size: 42),
+                const SizedBox(height: 10),
+                Text(_graphError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: XunJiColors.coral, fontSize: 12)),
+                const SizedBox(height: 8),
+                TextButton(
+                    onPressed: _loadGraph, child: const Text('重试')),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (_graph.nodes.isEmpty) {
+      return const ColoredBox(
+        color: Color(0xFFF7FBFF),
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.hub_outlined, size: 48, color: XunJiColors.blue),
+                SizedBox(height: 10),
+                Text('该楼层暂无路网数据',
+                    style: TextStyle(
+                        color: XunJiColors.ink,
+                        fontWeight: FontWeight.w800)),
+                SizedBox(height: 4),
+                Text('上传重建视频后会自动生成；也可等待后台处理完成',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: XunJiColors.subText, fontSize: 12)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return RouteCanvas(
+      graph: _graph,
+      routeNodeIds: _route?.nodeIds ?? const [],
+      startNodeId: _startNodeId,
+      endNodeId: _endNodeId,
+      onNodeTap: _handleNodeTap,
+    );
+  }
+
+  Widget _buildNodeSelectors() {
+    final nodes = _graph.nodes;
+    if (nodes.isEmpty) return const SizedBox.shrink();
+    return FrostCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        children: [
+          _buildNodeDropdown(
+            label: '起点',
+            value: _startNodeId,
+            color: XunJiColors.mint,
+            onChanged: (value) {
+              setState(() {
+                _startNodeId = value;
+                _route = null;
+                _routeError = null;
+              });
+            },
+          ),
+          const SizedBox(height: 10),
+          _buildNodeDropdown(
+            label: '终点',
+            value: _endNodeId,
+            color: XunJiColors.coral,
+            onChanged: (value) {
+              setState(() {
+                _endNodeId = value;
+                _route = null;
+                _routeError = null;
+              });
+            },
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '节点 ${nodes.length} 个，点击画布也可依次选择起点和终点',
+                  style: const TextStyle(
+                      color: XunJiColors.subText, fontSize: 12),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _startNodeId = null;
+                    _endNodeId = null;
+                    _route = null;
+                    _routeError = null;
+                  });
+                },
+                child: const Text('清除'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNodeDropdown({
+    required String label,
+    required String? value,
+    required Color color,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 44,
+          child: Text(label,
+              style: const TextStyle(
+                  color: XunJiColors.ink, fontWeight: FontWeight.w800)),
+        ),
+        Expanded(
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isExpanded: true,
+              value: value,
+              hint: Text('选择$label',
+                  style: const TextStyle(color: XunJiColors.subText)),
+              items: _graph.nodes
+                  .map((node) => DropdownMenuItem(
+                        value: node.id,
+                        child: Text(_nodeLabel(node),
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13)),
+                      ))
+                  .toList(),
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRouteResult() {
+    final route = _route!;
+    return FrostCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.route_rounded, color: XunJiColors.blue),
+              const SizedBox(width: 8),
+              Text('路线结果',
+                  style: const TextStyle(
+                      color: XunJiColors.ink,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900)),
+              const Spacer(),
+              Text('${route.distanceMeters.toStringAsFixed(1)} 米',
+                  style: const TextStyle(
+                      color: XunJiColors.blue,
+                      fontWeight: FontWeight.w900)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...route.steps.asMap().entries.map((entry) {
+            final index = entry.key + 1;
+            final step = entry.value;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                        color: XunJiColors.blue, shape: BoxShape.circle),
+                    child: Text('$index',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(step.instruction,
+                        style: const TextStyle(
+                            color: XunJiColors.text,
+                            fontSize: 13,
+                            height: 1.4)),
+                  ),
+                  if (step.distance != null)
+                    Text('${step.distance!.toStringAsFixed(1)} m',
+                        style: const TextStyle(
+                            color: XunJiColors.subText, fontSize: 12)),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _errorCard(String message, VoidCallback? onRetry) {
+    return FrostCard(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.error_outline_rounded,
+                  color: XunJiColors.coral),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('请求失败',
+                    style: TextStyle(
+                        color: XunJiColors.ink,
+                        fontWeight: FontWeight.w900)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(message,
+              style:
+                  const TextStyle(color: XunJiColors.subText, fontSize: 12)),
+          if (onRetry != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                  onPressed: onRetry, child: const Text('重试')),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundAction extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _RoundAction({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(.82),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+                color: XunJiColors.blue.withOpacity(.15),
+                blurRadius: 14,
+                offset: const Offset(0, 7)),
+          ],
+        ),
+        child: Icon(icon, color: XunJiColors.ink, size: 22),
+      ),
+    );
+  }
+}

@@ -1,0 +1,279 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../config/api_config.dart';
+import '../models/building.dart';
+import '../models/graph_models.dart';
+import '../models/user.dart';
+
+class ApiException implements Exception {
+  final String message;
+  ApiException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+class ApiService {
+  static const Duration _timeout = Duration(seconds: 20);
+  static const Duration _uploadTimeout = Duration(minutes: 15);
+
+  static String _messageFromBody(String body) {
+    try {
+      final decoded = json.decode(body);
+      if (decoded is Map<String, dynamic>) {
+        final detail = decoded['detail'];
+        if (detail is String) return detail;
+        if (detail is List) {
+          return detail
+              .map((e) => e is Map ? (e['msg'] ?? e.toString()) : e.toString())
+              .join('；');
+        }
+      }
+    } catch (_) {
+      // 不是 JSON 响应时使用原文
+    }
+    return body.isEmpty ? '服务器未返回错误信息' : body;
+  }
+
+  static void _ensureSuccess(http.Response response) {
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    throw ApiException(
+        '请求失败（HTTP ${response.statusCode}）：${_messageFromBody(utf8.decode(response.bodyBytes))}');
+  }
+
+  static Map<String, dynamic> _decodeObject(http.Response response) {
+    _ensureSuccess(response);
+    final decoded = json.decode(utf8.decode(response.bodyBytes));
+    if (decoded is Map<String, dynamic>) return decoded;
+    throw ApiException('服务器返回格式不是 JSON 对象');
+  }
+
+  static List<dynamic> _decodeList(http.Response response) {
+    _ensureSuccess(response);
+    final decoded = json.decode(utf8.decode(response.bodyBytes));
+    if (decoded is List) return decoded;
+    throw ApiException('服务器返回格式不是 JSON 数组');
+  }
+
+  static Future<http.Response> _get(String path,
+      {Map<String, String>? query}) async {
+    try {
+      return await http
+          .get(ApiConfig.endpoint(path, query: query))
+          .timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException('请求超时，请检查服务器是否可访问');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('无法连接服务器：$e');
+    }
+  }
+
+  static Future<http.Response> _postJson(
+      String path, Map<String, dynamic> body) async {
+    try {
+      return await http
+          .post(
+            ApiConfig.endpoint(path),
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: json.encode(body),
+          )
+          .timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException('请求超时，请检查服务器是否可访问');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('无法连接服务器：$e');
+    }
+  }
+
+  static Future<http.Response> _putJson(
+      String path, Map<String, dynamic> body) async {
+    try {
+      return await http
+          .put(
+            ApiConfig.endpoint(path),
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: json.encode(body),
+          )
+          .timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException('请求超时，请检查服务器是否可访问');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('无法连接服务器：$e');
+    }
+  }
+
+  static Future<http.Response> _delete(String path) async {
+    try {
+      return await http.delete(ApiConfig.endpoint(path)).timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException('请求超时，请检查服务器是否可访问');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('无法连接服务器：$e');
+    }
+  }
+
+  /// 健康检查：返回 database / gpu / slam3r 三项状态。
+  static Future<Map<String, dynamic>> health() async {
+    try {
+      final response = await http
+          .get(ApiConfig.endpoint('/api/health'))
+          .timeout(const Duration(seconds: 5));
+      return _decodeObject(response);
+    } on TimeoutException {
+      throw ApiException('服务器无响应（5 秒超时）');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('无法连接服务器：$e');
+    }
+  }
+
+  // ---------------- 用户 ----------------
+
+  static Future<User> register({
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    final response = await _postJson('/api/auth/register', {
+      'username': username,
+      'email': email,
+      'password': password,
+    });
+    return User.fromJson(_decodeObject(response));
+  }
+
+  static Future<User> login(String email, String password) async {
+    final response = await _postJson('/api/auth/login', {
+      'email': email,
+      'password': password,
+    });
+    return User.fromJson(_decodeObject(response));
+  }
+
+  static Future<User> getUser(String id) async {
+    final response = await _get('/api/users/$id');
+    return User.fromJson(_decodeObject(response));
+  }
+
+  static Future<User> updateUser(User user) async {
+    final response = await _putJson('/api/users/${user.id}', {
+      'username': user.username,
+      'email': user.email,
+      'bio': user.bio,
+    });
+    return User.fromJson(_decodeObject(response));
+  }
+
+  // ---------------- 建筑与楼层 ----------------
+
+  static Future<List<Building>> getBuildings({String? userId}) async {
+    final response = await _get('/api/buildings',
+        query: userId == null ? null : {'userId': userId});
+    return _decodeList(response)
+        .map((e) => Building.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<Building> createBuilding(String name, {String? userId}) async {
+    final response = await _postJson('/api/buildings', {
+      'name': name,
+      if (userId != null) 'userId': userId,
+    });
+    return Building.fromJson(_decodeObject(response));
+  }
+
+  static Future<void> deleteBuilding(String id) async {
+    final response = await _delete('/api/buildings/$id');
+    _ensureSuccess(response);
+  }
+
+  static Future<List<FloorInfo>> getFloors(String buildingId) async {
+    final response = await _get('/api/buildings/$buildingId/floors');
+    return _decodeList(response)
+        .map((e) => FloorInfo.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<FloorInfo> createFloor(
+      String buildingId, int level, String name) async {
+    final response = await _postJson('/api/buildings/$buildingId/floors', {
+      'level': level,
+      'name': name,
+    });
+    return FloorInfo.fromJson(_decodeObject(response));
+  }
+
+  // ---------------- 路网 ----------------
+
+  static Future<FloorGraph> getGraph(String floorId) async {
+    final response = await _get('/api/floors/$floorId/graph');
+    return FloorGraph.fromJson(_decodeObject(response));
+  }
+
+  static Future<void> saveGraph(
+    String floorId, {
+    required List<Map<String, dynamic>> nodes,
+    required List<Map<String, dynamic>> edges,
+  }) async {
+    final response = await _putJson('/api/floors/$floorId/graph', {
+      'nodes': nodes,
+      'edges': edges,
+    });
+    _ensureSuccess(response);
+  }
+
+  static Future<String> reconstructFloor(
+    String floorId,
+    String videoPath, {
+    required List<Map<String, dynamic>> markers,
+  }) async {
+    final request = http.MultipartRequest(
+      'POST',
+      ApiConfig.endpoint('/api/floors/$floorId/reconstruct'),
+    );
+    request.fields['markers'] = json.encode(markers);
+    request.files.add(await http.MultipartFile.fromPath('video', videoPath));
+    try {
+      final streamed = await request.send().timeout(_uploadTimeout);
+      final response = await http.Response.fromStream(streamed);
+      final data = _decodeObject(response);
+      final jobId = data['jobId']?.toString();
+      if (jobId == null || jobId.isEmpty) {
+        throw ApiException('服务器未返回任务编号');
+      }
+      return jobId;
+    } on TimeoutException {
+      throw ApiException('上传超时，请检查网络或缩短视频');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('上传失败：$e');
+    }
+  }
+
+  static Future<Map<String, dynamic>> getJob(String jobId) async {
+    final response = await _get('/api/jobs/$jobId');
+    return _decodeObject(response);
+  }
+
+  // ---------------- 路线 ----------------
+
+  static Future<RouteResult> getRoute({
+    required String buildingId,
+    required String startNodeId,
+    required String endNodeId,
+  }) async {
+    final response = await _postJson('/api/route', {
+      'buildingId': buildingId,
+      'startNodeId': startNodeId,
+      'endNodeId': endNodeId,
+    });
+    return RouteResult.fromJson(_decodeObject(response));
+  }
+}

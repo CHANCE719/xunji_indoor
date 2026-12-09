@@ -1,0 +1,1057 @@
+import 'dart:async';
+
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
+
+import 'models/building.dart';
+import 'services/api_service.dart';
+import 'services/history_manager.dart';
+import 'user_manager.dart';
+import 'xunji_visual_system.dart';
+
+class CapturePage extends StatefulWidget {
+  final VoidCallback? onUploaded;
+
+  const CapturePage({super.key, this.onUploaded});
+
+  @override
+  State<CapturePage> createState() => _CapturePageState();
+}
+
+class _CapturePageState extends State<CapturePage> {
+  CameraController? _controller;
+  bool _cameraInitializing = true;
+  bool _cameraPermissionDenied = false;
+  String? _cameraError;
+
+  bool _recording = false;
+  final Stopwatch _stopwatch = Stopwatch();
+  Timer? _ticker;
+  Duration _elapsed = Duration.zero;
+  final List<Map<String, dynamic>> _markers = [];
+
+  String? _videoPath;
+  bool _videoFromCamera = false;
+
+  List<Building> _buildings = [];
+  bool _buildingsLoading = true;
+  String? _buildingsError;
+  String? _buildingId;
+
+  List<FloorInfo> _floors = [];
+  bool _floorsLoading = false;
+  String? _floorsError;
+  String? _floorId;
+
+  bool _uploading = false;
+  String? _uploadError;
+  String? _jobId;
+  Map<String, dynamic>? _job;
+  Timer? _jobTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _initCamera();
+    _loadBuildings();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    _jobTimer?.cancel();
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _initCamera() async {
+    setState(() {
+      _cameraInitializing = true;
+      _cameraError = null;
+      _cameraPermissionDenied = false;
+    });
+    if (kIsWeb) {
+      setState(() {
+        _cameraInitializing = false;
+        _cameraError = '网页端不支持相机录制，请使用手机 App';
+      });
+      return;
+    }
+    try {
+      final cameraStatus = await Permission.camera.request();
+      final micStatus = await Permission.microphone.request();
+      if (cameraStatus.isPermanentlyDenied || micStatus.isPermanentlyDenied) {
+        setState(() {
+          _cameraInitializing = false;
+          _cameraPermissionDenied = true;
+          _cameraError = '相机或麦克风权限被永久拒绝，请到系统设置中开启';
+        });
+        return;
+      }
+      if (!cameraStatus.isGranted || !micStatus.isGranted) {
+        setState(() {
+          _cameraInitializing = false;
+          _cameraError = '需要相机和麦克风权限才能录制';
+        });
+        return;
+      }
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        setState(() {
+          _cameraInitializing = false;
+          _cameraError = '未检测到可用相机';
+        });
+        return;
+      }
+      final controller = CameraController(
+        cameras.first,
+        ResolutionPreset.medium,
+        enableAudio: true,
+      );
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _controller = controller;
+        _cameraInitializing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cameraInitializing = false;
+        _cameraError = '相机初始化失败：$e';
+      });
+    }
+  }
+
+  Future<void> _startRecording() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    try {
+      await controller.startVideoRecording();
+      _markers.clear();
+      _stopwatch
+        ..reset()
+        ..start();
+      _ticker?.cancel();
+      _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (!mounted) return;
+        setState(() => _elapsed = _stopwatch.elapsed);
+      });
+      setState(() {
+        _recording = true;
+        _videoPath = null;
+        _videoFromCamera = true;
+        _uploadError = null;
+        _job = null;
+        _jobId = null;
+      });
+    } catch (e) {
+      _showSnack('开始录制失败：$e');
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      final file = await controller.stopVideoRecording();
+      _stopwatch.stop();
+      _ticker?.cancel();
+      if (!mounted) return;
+      setState(() {
+        _recording = false;
+        _elapsed = _stopwatch.elapsed;
+        _videoPath = file.path;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _recording = false);
+      _showSnack('停止录制失败：$e');
+    }
+  }
+
+  Future<void> _addMarker(String type, String defaultName) async {
+    if (!_recording) {
+      _showSnack('请先开始录制，再添加标记');
+      return;
+    }
+    final controller = TextEditingController(text: defaultName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('添加采集标记'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(labelText: '标记名称'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消')),
+          ElevatedButton(
+              onPressed: () =>
+                  Navigator.pop(context, controller.text.trim()),
+              child: const Text('添加')),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    setState(() {
+      _markers.add({
+        'type': type,
+        'name': name,
+        'timestampSeconds':
+            (_stopwatch.elapsedMilliseconds / 1000.0).toStringAsFixed(2),
+      });
+    });
+  }
+
+  Future<void> _pickFromGallery() async {
+    if (_recording) return;
+    final picked = await ImagePicker().pickVideo(
+      source: ImageSource.gallery,
+      maxDuration: const Duration(minutes: 5),
+    );
+    if (picked == null) return;
+    setState(() {
+      _videoPath = picked.path;
+      _videoFromCamera = false;
+      _markers.clear();
+      _job = null;
+      _jobId = null;
+      _uploadError = null;
+    });
+    _showSnack('已选择相册视频；相册视频没有实时标记，将只上传视频');
+  }
+
+  Future<void> _loadBuildings() async {
+    setState(() {
+      _buildingsLoading = true;
+      _buildingsError = null;
+    });
+    try {
+      final userId =
+          Provider.of<UserManager>(context, listen: false).currentUser?.id;
+      final buildings = await ApiService.getBuildings(userId: userId);
+      if (!mounted) return;
+      setState(() {
+        _buildings = buildings;
+        _buildingsLoading = false;
+        _buildingId = buildings.any((e) => e.id == _buildingId)
+            ? _buildingId
+            : (buildings.isEmpty ? null : buildings.first.id);
+      });
+      if (_buildingId != null) {
+        await _loadFloors(_buildingId!);
+      } else {
+        setState(() {
+          _floors = [];
+          _floorId = null;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _buildingsError = e.toString();
+        _buildingsLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadFloors(String buildingId) async {
+    setState(() {
+      _floorsLoading = true;
+      _floorsError = null;
+    });
+    try {
+      final floors = await ApiService.getFloors(buildingId);
+      if (!mounted) return;
+      setState(() {
+        _floors = floors;
+        _floorsLoading = false;
+        _floorId = floors.any((e) => e.id == _floorId)
+            ? _floorId
+            : (floors.isEmpty ? null : floors.first.id);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _floorsError = e.toString();
+        _floorsLoading = false;
+      });
+    }
+  }
+
+  Future<void> _createBuilding() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('新建建筑'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(labelText: '建筑名称'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消')),
+          ElevatedButton(
+              onPressed: () =>
+                  Navigator.pop(context, controller.text.trim()),
+              child: const Text('创建')),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    try {
+      final userId =
+          Provider.of<UserManager>(context, listen: false).currentUser?.id;
+      final building = await ApiService.createBuilding(name, userId: userId);
+      await _loadBuildings();
+      if (!mounted) return;
+      setState(() => _buildingId = building.id);
+      await _loadFloors(building.id);
+      _showSnack('建筑已创建');
+    } catch (e) {
+      _showSnack('创建建筑失败：$e');
+    }
+  }
+
+  Future<void> _createFloor() async {
+    final buildingId = _buildingId;
+    if (buildingId == null) {
+      _showSnack('请先创建或选择建筑');
+      return;
+    }
+    final levelController = TextEditingController(
+        text: (_floors.isEmpty
+                ? 1
+                : _floors.map((e) => e.level).reduce((a, b) => a > b ? a : b) + 1)
+            .toString());
+    final nameController = TextEditingController(text: '走廊');
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('新建楼层'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: levelController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: '楼层数字（如 1、-1）'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(labelText: '楼层名称'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消')),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('创建')),
+        ],
+      ),
+    );
+    if (created != true) return;
+    final level = int.tryParse(levelController.text.trim());
+    final name = nameController.text.trim();
+    if (level == null || name.isEmpty) {
+      _showSnack('楼层数字或名称不合法');
+      return;
+    }
+    try {
+      final floor = await ApiService.createFloor(buildingId, level, name);
+      await _loadFloors(buildingId);
+      if (!mounted) return;
+      setState(() => _floorId = floor.id);
+      _showSnack('楼层已创建');
+    } catch (e) {
+      _showSnack('创建楼层失败：$e');
+    }
+  }
+
+  Future<void> _upload() async {
+    final floorId = _floorId;
+    final videoPath = _videoPath;
+    if (floorId == null) {
+      _showSnack('请先选择楼层');
+      return;
+    }
+    if (videoPath == null) {
+      _showSnack('请先录制或选择视频');
+      return;
+    }
+    if (_recording) {
+      _showSnack('请先停止录制');
+      return;
+    }
+    setState(() {
+      _uploading = true;
+      _uploadError = null;
+      _job = null;
+      _jobId = null;
+    });
+    try {
+      final jobId = await ApiService.reconstructFloor(
+        floorId,
+        videoPath,
+        markers: _markers,
+      );
+      if (!mounted) return;
+      setState(() => _jobId = jobId);
+      await HistoryManager().addHistoryItem(
+        type: '地图重建',
+        title: '提交重建任务',
+        description: '楼层 $floorId，标记 ${_markers.length} 个',
+      );
+      _startPolling(jobId);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _uploadError = e.toString();
+        _uploading = false;
+      });
+    }
+  }
+
+  void _startPolling(String jobId) {
+    _jobTimer?.cancel();
+    _pollJob(jobId);
+    _jobTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      _pollJob(jobId);
+    });
+  }
+
+  Future<void> _pollJob(String jobId) async {
+    try {
+      final job = await ApiService.getJob(jobId);
+      if (!mounted) return;
+      setState(() => _job = job);
+      final status = job['status']?.toString();
+      if (status == 'succeeded') {
+        _jobTimer?.cancel();
+        setState(() => _uploading = false);
+        final floorId = _floorId;
+        if (floorId != null) {
+          await HistoryManager().addHistoryItem(
+            type: '地图重建',
+            title: '重建完成',
+            description: '楼层路网已生成',
+          );
+        }
+        _showSnack('重建完成，路网已生成');
+        widget.onUploaded?.call();
+      } else if (status == 'failed') {
+        _jobTimer?.cancel();
+        setState(() {
+          _uploading = false;
+          _uploadError =
+              (job['message'] ?? '重建失败，请查看服务器日志').toString();
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _uploadError = e.toString());
+    }
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return XunJiScaffold(
+      title: '采集建图',
+      subtitle: '录制视频并上传，后端生成点云与路网',
+      showBack: false,
+      actions: [
+        _RoundAction(
+          icon: Icons.refresh_rounded,
+          onTap: () {
+            _loadBuildings();
+            if (_cameraError != null && !_cameraPermissionDenied) {
+              _initCamera();
+            }
+          },
+        ),
+      ],
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildBuildingFloorCard(),
+            const SizedBox(height: 14),
+            _buildCameraCard(),
+            const SizedBox(height: 14),
+            _buildRecordControls(),
+            const SizedBox(height: 14),
+            _buildMarkerControls(),
+            if (_markers.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _buildMarkerList(),
+            ],
+            if (_videoPath != null) ...[
+              const SizedBox(height: 12),
+              _buildVideoInfo(),
+            ],
+            const SizedBox(height: 14),
+            XunJiPrimaryButton(
+              text: _uploading ? '上传/处理中...' : '上传并重建路网',
+              icon: _uploading ? null : Icons.cloud_upload_rounded,
+              onPressed: (_uploading ||
+                      _videoPath == null ||
+                      _floorId == null ||
+                      _recording)
+                  ? null
+                  : _upload,
+            ),
+            if (_uploadError != null) ...[
+              const SizedBox(height: 10),
+              _buildErrorCard(_uploadError!),
+            ],
+            if (_job != null) ...[
+              const SizedBox(height: 12),
+              _buildJobCard(),
+            ],
+            const SizedBox(height: 100),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBuildingFloorCard() {
+    return FrostCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.apartment_rounded, color: XunJiColors.blue),
+              const SizedBox(width: 8),
+              const Text('目标建筑与楼层',
+                  style: TextStyle(
+                      color: XunJiColors.ink,
+                      fontWeight: FontWeight.w900)),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: _createBuilding,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('建筑'),
+              ),
+            ],
+          ),
+          if (_buildingsLoading)
+            const LinearProgressIndicator(minHeight: 3)
+          else if (_buildingsError != null)
+            _buildErrorCard(_buildingsError!)
+          else if (_buildings.isEmpty)
+            const Text('暂无建筑，请点击右上角“建筑”新建',
+                style:
+                    TextStyle(color: XunJiColors.subText, fontSize: 13))
+          else
+            DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                value: _buildingId,
+                items: _buildings
+                    .map((building) => DropdownMenuItem(
+                          value: building.id,
+                          child: Text(building.name,
+                              overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (id) {
+                  if (id == null) return;
+                  setState(() => _buildingId = id);
+                  _loadFloors(id);
+                },
+              ),
+            ),
+          const Divider(height: 20),
+          Row(
+            children: [
+              const Icon(Icons.layers_rounded, color: XunJiColors.purple),
+              const SizedBox(width: 8),
+              const Text('楼层',
+                  style: TextStyle(
+                      color: XunJiColors.ink,
+                      fontWeight: FontWeight.w900)),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: _createFloor,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('楼层'),
+              ),
+            ],
+          ),
+          if (_floorsLoading)
+            const LinearProgressIndicator(minHeight: 3)
+          else if (_floorsError != null)
+            _buildErrorCard(_floorsError!)
+          else if (_floors.isEmpty)
+            const Text('该建筑暂无楼层，请点击“楼层”新建',
+                style:
+                    TextStyle(color: XunJiColors.subText, fontSize: 13))
+          else
+            DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                value: _floorId,
+                items: _floors
+                    .map((floor) => DropdownMenuItem(
+                          value: floor.id,
+                          child: Text(
+                              '${floor.level} 层 · ${floor.name}（${_floorStatusText(floor.status)}）',
+                              overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (id) => setState(() => _floorId = id),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _floorStatusText(String status) {
+    switch (status) {
+      case 'ready':
+        return '已有路网';
+      case 'processing':
+        return '处理中';
+      case 'failed':
+        return '上次失败';
+      default:
+        return '空';
+    }
+  }
+
+  Widget _buildCameraCard() {
+    return FrostCard(
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: SizedBox(
+          height: 300,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(
+                color: Colors.black,
+                child: _buildCameraView(),
+              ),
+              if (_recording)
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(.55),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: const BoxDecoration(
+                              color: Colors.red, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(_formatDuration(_elapsed),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ),
+              Positioned(
+                bottom: 10,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Text(
+                    _recording
+                        ? '录制中，可实时添加门/楼梯标记'
+                        : '建议缓慢横向扫视走廊，保持画面稳定',
+                    style: const TextStyle(
+                        color: Colors.white70, fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCameraView() {
+    if (_cameraInitializing) {
+      return const Center(
+        child: CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.white)),
+      );
+    }
+    if (_cameraError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.videocam_off_rounded,
+                  color: Colors.white70, size: 48),
+              const SizedBox(height: 10),
+              Text(_cameraError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 10),
+              if (_cameraPermissionDenied)
+                TextButton(
+                  onPressed: openAppSettings,
+                  child: const Text('打开系统设置'),
+                )
+              else
+                TextButton(
+                  onPressed: _initCamera,
+                  child: const Text('重试'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) {
+      return const Center(
+        child: Text('相机未就绪',
+            style: TextStyle(color: Colors.white70)),
+      );
+    }
+    return ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.center,
+        maxWidth: double.infinity,
+        maxHeight: double.infinity,
+        child: AspectRatio(
+          aspectRatio: controller.value.aspectRatio,
+          child: CameraPreview(controller),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecordControls() {
+    return Row(
+      children: [
+        Expanded(
+          child: XunJiPrimaryButton(
+            text: _recording ? '停止录制' : '开始录制',
+            icon: _recording ? Icons.stop_rounded : Icons.fiber_manual_record,
+            onPressed: _cameraInitializing || _cameraError != null
+                ? null
+                : (_recording ? _stopRecording : _startRecording),
+          ),
+        ),
+        const SizedBox(width: 12),
+        FrostCard(
+          radius: 22,
+          padding: const EdgeInsets.all(14),
+          onTap: _recording ? null : _pickFromGallery,
+          child: const Icon(Icons.video_library_rounded,
+              color: XunJiColors.blue),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMarkerControls() {
+    final buttons = [
+      ('门', Icons.door_front_door_rounded, XunJiColors.coral, '门'),
+      ('楼梯', Icons.stairs_rounded, XunJiColors.purple, '楼梯'),
+      ('标记点', Icons.place_rounded, XunJiColors.blue, '标注点'),
+      ('楼层切换', Icons.swap_vert_rounded, XunJiColors.mint, '楼层切换'),
+    ];
+    return FrostCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('采集标记（需在录制中）',
+              style: TextStyle(
+                  color: XunJiColors.ink, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: buttons.map((item) {
+              return OutlinedButton.icon(
+                onPressed: _recording
+                    ? () => _addMarker(
+                        item.$4 == '门'
+                            ? 'door'
+                            : item.$4 == '楼梯'
+                                ? 'stairs'
+                                : item.$4 == '楼层切换'
+                                    ? 'floor'
+                                    : 'landmark',
+                        item.$4)
+                    : null,
+                icon: Icon(item.$2, size: 18, color: item.$3),
+                label: Text(item.$1),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: XunJiColors.ink,
+                  side: BorderSide(color: item.$3.withOpacity(.5)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMarkerList() {
+    return FrostCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('已添加 ${_markers.length} 个标记',
+              style: const TextStyle(
+                  color: XunJiColors.ink, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          ..._markers.asMap().entries.map((entry) {
+            final index = entry.key;
+            final marker = entry.value;
+            final seconds =
+                double.tryParse(marker['timestampSeconds'].toString()) ?? 0;
+            return Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                      color: XunJiColors.blue, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${marker['name']} · ${_formatSeconds(seconds)}',
+                    style: const TextStyle(
+                        color: XunJiColors.text, fontSize: 13),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () =>
+                      setState(() => _markers.removeAt(index)),
+                  icon: const Icon(Icons.close_rounded,
+                      size: 18, color: XunJiColors.subText),
+                ),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVideoInfo() {
+    final name = _videoPath!.split(RegExp(r'[\\/]')).last;
+    return FrostCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          const Icon(Icons.check_circle_rounded, color: XunJiColors.mint),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: XunJiColors.ink,
+                        fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(
+                    _videoFromCamera
+                        ? '手机录制，时长 ${_formatDuration(_elapsed)}'
+                        : '来自相册，无实时标记',
+                    style: const TextStyle(
+                        color: XunJiColors.subText, fontSize: 12)),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: _recording
+                ? null
+                : () => setState(() {
+                      _videoPath = null;
+                      _markers.clear();
+                      _job = null;
+                      _jobId = null;
+                    }),
+            icon: const Icon(Icons.delete_outline_rounded,
+                color: XunJiColors.subText),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildJobCard() {
+    final status = _job!['status']?.toString() ?? '';
+    final progress = (_job!['progress'] as num?)?.toInt() ?? 0;
+    final message = (_job!['message'] ?? '').toString();
+    final color = status == 'succeeded'
+        ? XunJiColors.mint
+        : status == 'failed'
+            ? XunJiColors.coral
+            : XunJiColors.blue;
+    return FrostCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.settings_suggest_rounded, color: color),
+              const SizedBox(width: 8),
+              Text('重建任务：${_jobStatusText(status)}',
+                  style: const TextStyle(
+                      color: XunJiColors.ink,
+                      fontWeight: FontWeight.w900)),
+              const Spacer(),
+              Text('$progress%',
+                  style: TextStyle(
+                      color: color, fontWeight: FontWeight.w900)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: progress / 100,
+              minHeight: 8,
+              backgroundColor: XunJiColors.blue.withOpacity(.12),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+          if (message.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(message,
+                style: const TextStyle(
+                    color: XunJiColors.subText, fontSize: 12)),
+          ],
+          if (_jobId != null) ...[
+            const SizedBox(height: 6),
+            Text('任务编号：$_jobId',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: XunJiColors.subText, fontSize: 11)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorCard(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: XunJiColors.coral.withOpacity(.10),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(message,
+          style: const TextStyle(color: XunJiColors.coral, fontSize: 12)),
+    );
+  }
+
+  String _jobStatusText(String status) {
+    switch (status) {
+      case 'queued':
+        return '排队中';
+      case 'running':
+        return '处理中';
+      case 'succeeded':
+        return '已完成';
+      case 'failed':
+        return '失败';
+      default:
+        return '未知状态';
+    }
+  }
+
+  String _formatDuration(Duration duration) {
+    final minutes = duration.inMinutes.toString().padLeft(2, '0');
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  String _formatSeconds(double seconds) {
+    final total = seconds.round();
+    final minutes = (total ~/ 60).toString().padLeft(2, '0');
+    final rest = (total % 60).toString().padLeft(2, '0');
+    return '$minutes:$rest';
+  }
+}
+
+class _RoundAction extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _RoundAction({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(.82),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+                color: XunJiColors.blue.withOpacity(.15),
+                blurRadius: 14,
+                offset: const Offset(0, 7)),
+          ],
+        ),
+        child: Icon(icon, color: XunJiColors.ink, size: 22),
+      ),
+    );
+  }
+}
