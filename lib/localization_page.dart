@@ -397,20 +397,20 @@ class _LocalizationPageState extends State<LocalizationPage> {
                   color: XunJiColors.subText, fontSize: 12),
             ),
           ],
-          if (result.nodeId != null) ...[
-            const SizedBox(height: 12),
-            XunJiPrimaryButton(
-              text: '用此位置作为起点',
-              icon: Icons.flag_rounded,
-              onPressed: () => Navigator.of(context).pop(result),
-            ),
-          ] else ...[
-            const SizedBox(height: 6),
-            const Text(
-              '附近没有可用的路网节点，暂时不能设为起点。',
-              style: TextStyle(color: XunJiColors.subText, fontSize: 12),
-            ),
-          ],
+          const SizedBox(height: 12),
+          XunJiPrimaryButton(
+            text: '在路网上显示我的位置',
+            icon: Icons.my_location_rounded,
+            onPressed: () => Navigator.of(context).pop(result),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            result.nodeId != null
+                ? '只在地图上显示估计位置，不会修改路网。'
+                : '附近没有路网节点，地图上只显示估计坐标，不会修改路网。',
+            style: const TextStyle(
+                color: XunJiColors.subText, fontSize: 12),
+          ),
         ],
       ),
     );

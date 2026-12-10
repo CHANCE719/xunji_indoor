@@ -39,6 +39,7 @@ class NavigationPageState extends State<NavigationPage> {
   RouteResult? _route;
   bool _routeLoading = false;
   String? _routeError;
+  LocalizationResult? _localization;
 
   @override
   void initState() {
@@ -75,6 +76,7 @@ class NavigationPageState extends State<NavigationPage> {
           _selectedFloor = null;
           _graph = FloorGraph.empty;
           _route = null;
+          _localization = null;
         });
       } else {
         await _selectBuilding(target);
@@ -98,6 +100,7 @@ class NavigationPageState extends State<NavigationPage> {
       _endNodeId = null;
       _route = null;
       _routeError = null;
+      _localization = null;
     });
     await _loadFloors(building.id);
   }
@@ -220,17 +223,12 @@ class NavigationPageState extends State<NavigationPage> {
       await _selectFloor(target);
     }
     if (!mounted) return;
-    setState(() {
-      _startNodeId = result.nodeId;
-      _endNodeId = null;
-      _route = null;
-      _routeError = null;
-    });
+    setState(() => _localization = result);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '已定位到 ${target.level} 层'
-          '${result.nodeName.isEmpty ? '' : ' · ${result.nodeName}'}',
+          '已在地图上显示估计位置（置信度 '
+          '${(result.confidence * 100).toStringAsFixed(0)}%）',
         ),
       ),
     );
@@ -459,6 +457,8 @@ class NavigationPageState extends State<NavigationPage> {
 
   Widget _buildCanvasCard() {
     final floor = _selectedFloor;
+    final showPosition =
+        _localization != null && _localization!.floorId == floor?.id;
     return FrostCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -495,6 +495,42 @@ class NavigationPageState extends State<NavigationPage> {
             width: double.infinity,
             child: _buildCanvas(),
           ),
+          if (showPosition && _graph.nodes.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: XunJiColors.blue.withOpacity(.08),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.my_location_rounded,
+                        color: XunJiColors.blue, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _localizationSummary(),
+                        style: const TextStyle(
+                          color: XunJiColors.ink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _clearLocalization,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      color: XunJiColors.subText,
+                      tooltip: '清除位置',
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (_graph.nodes.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
@@ -503,12 +539,28 @@ class NavigationPageState extends State<NavigationPage> {
                 child: RouteCanvasLegend(
                   showFootprint: _graph.footprint.isNotEmpty,
                   showCameraPath: _graph.cameraPath.length > 1,
+                  showCurrentPosition: showPosition,
                 ),
               ),
             ),
         ],
       ),
     );
+  }
+
+  String _localizationSummary() {
+    final result = _localization;
+    if (result == null) return '';
+    final parts = <String>['估计位置'];
+    if (result.distanceMeters != null) {
+      parts.add('距最近节点约 ${result.distanceMeters!.toStringAsFixed(1)} 米');
+    }
+    parts.add('置信度 ${(result.confidence * 100).toStringAsFixed(0)}%');
+    return parts.join(' · ');
+  }
+
+  void _clearLocalization() {
+    setState(() => _localization = null);
   }
 
   Widget _buildCanvas() {
@@ -574,6 +626,10 @@ class NavigationPageState extends State<NavigationPage> {
       routeNodeIds: _route?.nodeIds ?? const [],
       startNodeId: _startNodeId,
       endNodeId: _endNodeId,
+      currentPosition: _localization?.floorId == _selectedFloor?.id
+          ? Offset(_localization!.x, _localization!.y)
+          : null,
+      currentConfidence: _localization?.confidence ?? 0.5,
       onNodeTap: _handleNodeTap,
     );
   }

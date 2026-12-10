@@ -11,6 +11,8 @@ class RouteCanvas extends StatelessWidget {
   final String? startNodeId;
   final String? endNodeId;
   final String? selectedNodeId;
+  final Offset? currentPosition;
+  final double currentConfidence;
   final ValueChanged<GraphNode>? onNodeTap;
   final ValueChanged<Offset>? onEmptyTap;
 
@@ -21,6 +23,8 @@ class RouteCanvas extends StatelessWidget {
     this.startNodeId,
     this.endNodeId,
     this.selectedNodeId,
+    this.currentPosition,
+    this.currentConfidence = 0.5,
     this.onNodeTap,
     this.onEmptyTap,
   });
@@ -58,6 +62,8 @@ class RouteCanvas extends StatelessWidget {
                 startNodeId: startNodeId,
                 endNodeId: endNodeId,
                 selectedNodeId: selectedNodeId,
+                currentPosition: currentPosition,
+                currentConfidence: currentConfidence,
               ),
             ),
           ),
@@ -152,6 +158,8 @@ class _GraphPainter extends CustomPainter {
   final String? startNodeId;
   final String? endNodeId;
   final String? selectedNodeId;
+  final Offset? currentPosition;
+  final double currentConfidence;
 
   _GraphPainter({
     required this.graph,
@@ -160,6 +168,8 @@ class _GraphPainter extends CustomPainter {
     required this.startNodeId,
     required this.endNodeId,
     this.selectedNodeId,
+    this.currentPosition,
+    this.currentConfidence = 0.5,
   });
 
   @override
@@ -275,6 +285,36 @@ class _GraphPainter extends CustomPainter {
         _drawLabel(canvas, center, node.name, isStart || isEnd);
       }
     }
+
+    _drawCurrentPosition(canvas);
+  }
+
+  void _drawCurrentPosition(Canvas canvas) {
+    final position = currentPosition;
+    if (position == null) return;
+    final center = transform.worldToScreen(position);
+    final confidence = currentConfidence.clamp(0.0, 1.0);
+    final accuracyMeters =
+        (0.7 + (1 - confidence) * 2.0).clamp(0.7, 2.7);
+    final radius = accuracyMeters * transform.scale;
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()..color = XunJiColors.blue.withOpacity(.12),
+    );
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = XunJiColors.blue.withOpacity(.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+    canvas.drawCircle(center, 11, Paint()..color = Colors.white);
+    canvas.drawCircle(center, 8, Paint()..color = XunJiColors.blue);
+    canvas.drawCircle(center, 2.8, Paint()..color = Colors.white);
+    _drawLabel(canvas, center, '估计位置', true);
   }
 
   void _drawFootprint(Canvas canvas) {
@@ -370,11 +410,13 @@ class _GraphPainter extends CustomPainter {
 class RouteCanvasLegend extends StatelessWidget {
   final bool showFootprint;
   final bool showCameraPath;
+  final bool showCurrentPosition;
 
   const RouteCanvasLegend({
     super.key,
     this.showFootprint = true,
     this.showCameraPath = true,
+    this.showCurrentPosition = false,
   });
 
   @override
@@ -428,6 +470,28 @@ class RouteCanvasLegend extends StatelessWidget {
         '走廊通道',
       ),
     );
+    if (showCurrentPosition) {
+      items.add(
+        _item(
+          Container(
+            width: 11,
+            height: 11,
+            decoration: BoxDecoration(
+              color: XunJiColors.blue,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: XunJiColors.blue.withOpacity(.3),
+                  blurRadius: 4,
+                ),
+              ],
+            ),
+          ),
+          '估计位置',
+        ),
+      );
+    }
     items.add(
       _item(
         Container(
