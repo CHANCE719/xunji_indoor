@@ -436,8 +436,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       title: '编辑路网',
       subtitle: '${widget.floor.name} · 第 ${widget.floor.level} 层',
       actions: [
-        else
-          IconButton(
+        IconButton(
             onPressed: (_nodes.isEmpty && _edges.isEmpty && _regions.isEmpty)
                 ? null
                 : _clearAll,
