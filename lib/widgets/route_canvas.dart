@@ -15,6 +15,7 @@ class RouteCanvas extends StatelessWidget {
   final double currentConfidence;
   final bool showEdges;
   final bool showCameraPath;
+  final bool straightEdges;
   final List<Offset> draftRegion;
   final ValueChanged<GraphNode>? onNodeTap;
   final ValueChanged<Offset>? onEmptyTap;
@@ -30,6 +31,7 @@ class RouteCanvas extends StatelessWidget {
     this.currentConfidence = 0.5,
     this.showEdges = true,
     this.showCameraPath = true,
+    this.straightEdges = false,
     this.draftRegion = const [],
     this.onNodeTap,
     this.onEmptyTap,
@@ -72,6 +74,7 @@ class RouteCanvas extends StatelessWidget {
                 currentConfidence: currentConfidence,
                 showEdges: showEdges,
                 showCameraPath: showCameraPath,
+                straightEdges: straightEdges,
                 draftRegion: draftRegion,
               ),
             ),
@@ -171,6 +174,7 @@ class _GraphPainter extends CustomPainter {
   final double currentConfidence;
   final bool showEdges;
   final bool showCameraPath;
+  final bool straightEdges;
   final List<Offset> draftRegion;
 
   _GraphPainter({
@@ -184,6 +188,7 @@ class _GraphPainter extends CustomPainter {
     this.currentConfidence = 0.5,
     this.showEdges = true,
     this.showCameraPath = true,
+    this.straightEdges = false,
     this.draftRegion = const [],
   });
 
@@ -226,9 +231,9 @@ class _GraphPainter extends CustomPainter {
               ..strokeWidth = 3
               ..strokeCap = StrokeCap.round)
             : edgePaint;
-        final points = edge.geometry.length > 1
-            ? edge.geometry
-            : [Offset(from.x, from.y), Offset(to.x, to.y)];
+        final points = straightEdges || edge.geometry.length <= 1
+            ? [Offset(from.x, from.y), Offset(to.x, to.y)]
+            : edge.geometry;
         final path = _pathFromWorld(points);
         if (edge.kind == 'marker') {
           _drawDashedPath(canvas, path, paint, dash: 4, gap: 4);
@@ -337,7 +342,7 @@ class _GraphPainter extends CustomPainter {
                   ? XunJiColors.coral
                   : color,
       );
-      if (node.name.isNotEmpty && (isStart || isEnd || node.type != 'corridor')) {
+      if (node.name.isNotEmpty) {
         _drawLabel(canvas, center, node.name, isStart || isEnd);
       }
     }

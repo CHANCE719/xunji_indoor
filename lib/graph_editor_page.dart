@@ -30,6 +30,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   List<List<Offset>> _footprint = const [];
   List<Offset> _cameraPath = const [];
   List<Offset> _draftRegion = [];
+  final List<_EditorSnapshot> _undoStack = [];
+  final List<_EditorSnapshot> _redoStack = [];
+  static const int _maxHistory = 50;
   _EditMode _mode = _EditMode.add;
   String? _selectedId;
   String? _connectFromId;
@@ -64,6 +67,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         _selectedId = null;
         _connectFromId = null;
         _draftRegion = [];
+        _undoStack.clear();
+        _redoStack.clear();
       });
     } catch (e) {
       if (!mounted) return;
@@ -90,10 +95,85 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     });
   }
 
+  _EditorSnapshot _snapshot() {
+    return _EditorSnapshot(
+      nodes: List.of(_nodes),
+      edges: List.of(_edges),
+      regions: List.of(_regions),
+      draftRegion: List.of(_draftRegion),
+    );
+  }
+
+  void _pushHistory() {
+    _undoStack.add(_snapshot());
+    if (_undoStack.length > _maxHistory) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+  }
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    final current = _snapshot();
+    final previous = _undoStack.removeLast();
+    _redoStack.add(current);
+    _restore(previous);
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    final current = _snapshot();
+    final next = _redoStack.removeLast();
+    _undoStack.add(current);
+    _restore(next);
+  }
+
+  void _restore(_EditorSnapshot snapshot) {
+    setState(() {
+      _nodes = List.of(snapshot.nodes);
+      _edges = List.of(snapshot.edges);
+      _regions = List.of(snapshot.regions);
+      _draftRegion = _mode == _EditMode.region
+          ? List.of(snapshot.draftRegion)
+          : [];
+      _selectedId = null;
+      _connectFromId = null;
+      _dirty = true;
+    });
+  }
+
+  Future<void> _renameNode(GraphNode node) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _NodeNameDialog(initialName: node.name),
+    );
+    if (name == null || !mounted) return;
+    final trimmed = name.trim();
+    if (trimmed == node.name) return;
+    _pushHistory();
+    setState(() {
+      _nodes = _nodes
+          .map((item) => item.id == node.id
+              ? GraphNode(
+                  id: item.id,
+                  floorId: item.floorId,
+                  level: item.level,
+                  x: item.x,
+                  y: item.y,
+                  type: item.type,
+                  name: trimmed,
+                )
+              : item)
+          .toList();
+      _dirty = true;
+    });
+  }
+
   void _handleNodeTap(GraphNode node) {
     switch (_mode) {
       case _EditMode.select:
         setState(() => _selectedId = node.id);
+        _renameNode(node);
       case _EditMode.add:
         setState(() => _selectedId = node.id);
       case _EditMode.connect:
@@ -135,6 +215,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     final from = _nodes.firstWhere((item) => item.id == fromId);
     final dx = from.x - node.x;
     final dy = from.y - node.y;
+    _pushHistory();
     setState(() {
       _edges = [
         ..._edges,
@@ -153,6 +234,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   void _deleteNode(GraphNode node) {
+    _pushHistory();
     setState(() {
       _nodes = _nodes.where((item) => item.id != node.id).toList();
       _edges = _edges
@@ -172,6 +254,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     );
     if (draft == null || !mounted) return;
     final id = _newId('n');
+    _pushHistory();
     setState(() {
       _nodes = [
         ..._nodes,
@@ -218,6 +301,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       _showMessage('请填写区域名称');
       return;
     }
+    _pushHistory();
     setState(() {
       _regions = [
         ..._regions,
@@ -253,6 +337,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       '确定删除“${region.name.isEmpty ? '未命名区域' : region.name}”？',
     );
     if (!ok || !mounted) return;
+    _pushHistory();
     setState(() {
       _regions =
           _regions.where((item) => item.id != region.id).toList();
@@ -267,9 +352,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       final from = _nodeById(edge.fromNodeId);
       final to = _nodeById(edge.toNodeId);
       if (from == null || to == null) continue;
-      final points = edge.geometry.length > 1
-          ? edge.geometry
-          : [Offset(from.x, from.y), Offset(to.x, to.y)];
+      final points = [Offset(from.x, from.y), Offset(to.x, to.y)];
       for (var i = 0; i < points.length - 1; i++) {
         final distance =
             _distanceToSegment(point, points[i], points[i + 1]);
@@ -281,6 +364,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     }
     if (target == null) return;
     final edgeToDelete = target;
+    _pushHistory();
     setState(() {
       _edges =
           _edges.where((item) => item.id != edgeToDelete.id).toList();
@@ -347,6 +431,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   Future<void> _clearAll() async {
     final ok = await _confirm('清空路网', '确定清空所有节点、连线和标记区域？');
     if (!ok || !mounted) return;
+    _pushHistory();
     setState(() {
       _nodes = [];
       _edges = [];
@@ -392,6 +477,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             .toList(),
       );
       if (!mounted) return;
+      _undoStack.clear();
+      _redoStack.clear();
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
@@ -412,6 +499,16 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       title: '编辑路网',
       subtitle: '${widget.floor.name} · 第 ${widget.floor.level} 层',
       actions: [
+        IconButton(
+          onPressed: _undoStack.isEmpty ? null : _undo,
+          tooltip: '撤销',
+          icon: const Icon(Icons.undo_rounded),
+        ),
+        IconButton(
+          onPressed: _redoStack.isEmpty ? null : _redo,
+          tooltip: '重做',
+          icon: const Icon(Icons.redo_rounded),
+        ),
         IconButton(
             onPressed: (_nodes.isEmpty && _edges.isEmpty && _regions.isEmpty)
                 ? null
@@ -483,6 +580,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 selectedNodeId: _selectedId,
                 draftRegion: _draftRegion,
                 showCameraPath: false,
+                straightEdges: true,
                 onNodeTap: _handleNodeTap,
                 onEmptyTap: _handleEmptyTap,
               ),
@@ -594,7 +692,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   Widget _buildFooter() {
     final hint = switch (_mode) {
-      _EditMode.select => '点按节点可选中查看',
+      _EditMode.select => '点按节点可选中并重命名',
       _EditMode.add => '点按画布空白处添加节点',
       _EditMode.connect => '依次点两个节点创建连接',
       _EditMode.delete => '点按节点删除；点按区域或连线也可删除',
@@ -628,6 +726,20 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       ),
     );
   }
+}
+
+class _EditorSnapshot {
+  final List<GraphNode> nodes;
+  final List<GraphEdge> edges;
+  final List<GraphRegion> regions;
+  final List<Offset> draftRegion;
+
+  const _EditorSnapshot({
+    required this.nodes,
+    required this.edges,
+    required this.regions,
+    required this.draftRegion,
+  });
 }
 
 class _RegionNameDialog extends StatefulWidget {
@@ -670,6 +782,60 @@ class _RegionNameDialogState extends State<_RegionNameDialog> {
           onPressed: () =>
               Navigator.of(context).pop(_controller.text.trim()),
           child: const Text('完成'),
+        ),
+      ],
+    );
+  }
+}
+
+class _NodeNameDialog extends StatefulWidget {
+  final String initialName;
+
+  const _NodeNameDialog({required this.initialName});
+
+  @override
+  State<_NodeNameDialog> createState() => _NodeNameDialogState();
+}
+
+class _NodeNameDialogState extends State<_NodeNameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('节点名称'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 32,
+        decoration: const InputDecoration(
+          labelText: '名称',
+          hintText: '例如：会议室门口、楼梯口',
+        ),
+        onSubmitted: (value) =>
+            Navigator.of(context).pop(value.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('保存'),
         ),
       ],
     );

@@ -192,27 +192,6 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
               const SizedBox(height: 22),
-              FrostCard(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    XunJiMiniAction(
-                        label: '历史记录',
-                        icon: Icons.history_rounded,
-                        color: XunJiColors.mint,
-                        onTap: () =>
-                            Navigator.pushNamed(context, '/history')),
-                    XunJiMiniAction(
-                        label: '帮助中心',
-                        icon: Icons.help_rounded,
-                        color: const Color(0xFFFFC857),
-                        onTap: () => Navigator.pushNamed(context, '/help')),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 22),
               XunJiSectionHeader(
                 title: '地图库',
                 trailing: '刷新',

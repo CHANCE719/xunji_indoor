@@ -125,11 +125,7 @@ class _MainScreenState extends State<MainScreen> {
     _pushNavigation();
   }
 
-  int get _barIndex {
-    if (_index == 0) return 0;
-    if (_index == 1) return 2;
-    return -1;
-  }
+  int get _barIndex => _index;
 
   @override
   Widget build(BuildContext context) {
@@ -144,24 +140,17 @@ class _MainScreenState extends State<MainScreen> {
             HomePage(
               onOpenNavigation: () => _pushNavigation(),
               onOpenCapture: _pushCapture,
-              onOpenProfile: () => _selectTab(1),
+              onOpenProfile: () => _selectTab(2),
               onOpenBuilding: (id) => _pushNavigation(buildingId: id),
             ),
+            const HistoryPage(showBack: false),
             const UserHomePage(),
           ],
         ),
       ),
       bottomNavigationBar: XunJiBottomBar(
         currentIndex: _barIndex,
-        onSelected: (barIndex) {
-          if (barIndex == 0) {
-            _selectTab(0);
-          } else if (barIndex == 1) {
-            Navigator.pushNamed(context, '/history');
-          } else {
-            _selectTab(1);
-          }
-        },
+        onSelected: _selectTab,
       ),
     );
   }

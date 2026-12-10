@@ -3,7 +3,9 @@ import 'services/history_manager.dart';
 import 'xunji_visual_system.dart';
 
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key});
+  final bool showBack;
+
+  const HistoryPage({super.key, this.showBack = true});
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -41,6 +43,13 @@ class _HistoryPageState extends State<HistoryPage> {
     return XunJiScaffold(
       title: '历史记录',
       subtitle: '查看使用历史',
+      showBack: widget.showBack,
+      padding: EdgeInsets.fromLTRB(
+        20,
+        18,
+        20,
+        widget.showBack ? 24 : 110,
+      ),
       child: Column(
         children: [
           Container(
