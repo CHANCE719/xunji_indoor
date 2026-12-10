@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'graph_editor_page.dart';
+import 'localization_page.dart';
 import 'models/building.dart';
 import 'models/graph_models.dart';
+import 'models/localization_result.dart';
 import 'services/api_service.dart';
 import 'services/history_manager.dart';
 import 'widgets/route_canvas.dart';
@@ -186,6 +188,52 @@ class NavigationPageState extends State<NavigationPage> {
         _endNodeId = node.id;
       }
     });
+  }
+
+  Future<void> _openLocalization() async {
+    final building = _selectedBuilding;
+    if (building == null) return;
+    final result = await Navigator.of(context).push<LocalizationResult>(
+      MaterialPageRoute(
+        builder: (_) => LocalizationPage(
+          buildingId: building.id,
+          buildingName: building.name,
+        ),
+      ),
+    );
+    if (result == null || !result.matched || !mounted) return;
+
+    FloorInfo? target;
+    for (final floor in _floors) {
+      if (floor.id == result.floorId) {
+        target = floor;
+        break;
+      }
+    }
+    if (target == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('定位到的楼层不在当前列表，请刷新后重试')),
+      );
+      return;
+    }
+    if (_selectedFloor?.id != target.id) {
+      await _selectFloor(target);
+    }
+    if (!mounted) return;
+    setState(() {
+      _startNodeId = result.nodeId;
+      _endNodeId = null;
+      _route = null;
+      _routeError = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '已定位到 ${target.level} 层'
+          '${result.nodeName.isEmpty ? '' : ' · ${result.nodeName}'}',
+        ),
+      ),
+    );
   }
 
   Future<void> _calculateRoute() async {
@@ -427,6 +475,12 @@ class NavigationPageState extends State<NavigationPage> {
                         fontSize: 13,
                         fontWeight: FontWeight.w800),
                   ),
+                ),
+                TextButton.icon(
+                  onPressed:
+                      _selectedBuilding == null ? null : _openLocalization,
+                  icon: const Icon(Icons.my_location_rounded, size: 18),
+                  label: const Text('定位'),
                 ),
                 TextButton.icon(
                   onPressed: floor == null ? null : _openGraphEditor,

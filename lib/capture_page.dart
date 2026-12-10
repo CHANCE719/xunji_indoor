@@ -232,7 +232,7 @@ class _CapturePageState extends State<CapturePage> {
       _jobId = null;
       _uploadError = null;
     });
-    _showSnack('已选择相册视频；相册视频没有实时标记，将只上传视频');
+    _showSnack('已选择相册视频；会自动识别语音中的门口/楼梯并生成标记');
   }
 
   Future<void> _loadBuildings() async {

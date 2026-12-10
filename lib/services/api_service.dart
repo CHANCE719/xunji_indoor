@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 import '../models/building.dart';
 import '../models/graph_models.dart';
+import '../models/localization_result.dart';
 import '../models/user.dart';
 
 class ApiException implements Exception {
@@ -286,6 +288,41 @@ class ApiService {
     } catch (e) {
       if (e is ApiException) rethrow;
       throw ApiException('AI 请求失败：$e');
+    }
+  }
+
+  // ---------------- 摄像头定位 ----------------
+
+  static Future<LocalizationResult> locateByImage({
+    required String buildingId,
+    required Uint8List imageBytes,
+    String? floorId,
+  }) async {
+    try {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse(ApiConfig.endpoint('/api/localization/query')),
+      );
+      request.fields['buildingId'] = buildingId;
+      if (floorId != null && floorId.isNotEmpty) {
+        request.fields['floorId'] = floorId;
+      }
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'image',
+          imageBytes,
+          filename: 'query.jpg',
+        ),
+      );
+      final streamed =
+          await request.send().timeout(const Duration(seconds: 30));
+      final response = await http.Response.fromStream(streamed);
+      return LocalizationResult.fromJson(_decodeObject(response));
+    } on TimeoutException {
+      throw ApiException('定位请求超时，请重试');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('定位失败：$e');
     }
   }
 
