@@ -301,7 +301,7 @@ class ApiService {
     try {
       final request = http.MultipartRequest(
         'POST',
-        Uri.parse(ApiConfig.endpoint('/api/localization/query')),
+        ApiConfig.endpoint('/api/localization/query'),
       );
       request.fields['buildingId'] = buildingId;
       if (floorId != null && floorId.isNotEmpty) {
