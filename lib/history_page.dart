@@ -44,14 +44,12 @@ class _HistoryPageState extends State<HistoryPage> {
       title: '历史记录',
       subtitle: '查看使用历史',
       showBack: widget.showBack,
-      // 作为底部标签页时，要躲开悬浮的底部导航栏和系统手势区
+      // 作为底部标签页时，底部留白 = 悬浮导航栏高度；系统手势区由外层 SafeArea 负责
       padding: EdgeInsets.fromLTRB(
         20,
         18,
         20,
-        widget.showBack
-            ? 24
-            : 88 + MediaQuery.of(context).viewPadding.bottom,
+        widget.showBack ? 24 : 88,
       ),
       child: Column(
         children: [
