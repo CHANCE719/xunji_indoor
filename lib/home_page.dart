@@ -8,12 +8,16 @@ import 'user_manager.dart';
 import 'xunji_visual_system.dart';
 
 class HomePage extends StatefulWidget {
-  final ValueChanged<int> onOpenTab;
+  final VoidCallback onOpenNavigation;
+  final VoidCallback onOpenCapture;
+  final VoidCallback onOpenProfile;
   final ValueChanged<String>? onOpenBuilding;
 
   const HomePage({
     super.key,
-    required this.onOpenTab,
+    required this.onOpenNavigation,
+    required this.onOpenCapture,
+    required this.onOpenProfile,
     this.onOpenBuilding,
   });
 
@@ -149,7 +153,7 @@ class _HomePageState extends State<HomePage> {
                     url: userManager.isLoggedIn
                         ? userManager.currentUser?.avatarUrl
                         : null,
-                    onTap: () => widget.onOpenTab(3),
+                    onTap: widget.onOpenProfile,
                   ),
                 ],
               ),
@@ -171,7 +175,7 @@ class _HomePageState extends State<HomePage> {
                       icon: Icons.near_me_rounded,
                       color: XunJiColors.blue,
                       secondColor: XunJiColors.cyan,
-                      onTap: () => widget.onOpenTab(1),
+                      onTap: widget.onOpenNavigation,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -182,7 +186,7 @@ class _HomePageState extends State<HomePage> {
                       icon: Icons.videocam_rounded,
                       color: XunJiColors.purple,
                       secondColor: const Color(0xFFE9DEFF),
-                      onTap: () => widget.onOpenTab(2),
+                      onTap: widget.onOpenCapture,
                     ),
                   ),
                 ],
@@ -385,7 +389,7 @@ class _HomePageState extends State<HomePage> {
             XunJiPrimaryButton(
               text: '去采集建图',
               icon: Icons.videocam_rounded,
-              onPressed: () => widget.onOpenTab(2),
+              onPressed: widget.onOpenCapture,
             ),
           ],
         ),
@@ -402,7 +406,7 @@ class _HomePageState extends State<HomePage> {
               if (onOpenBuilding != null) {
                 onOpenBuilding(building.id);
               } else {
-                widget.onOpenTab(1);
+                widget.onOpenNavigation();
               }
             },
             child: Row(

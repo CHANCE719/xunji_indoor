@@ -545,7 +545,7 @@ class XunJiBottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = [
       (Icons.home_rounded, '首页'),
-      (Icons.map_rounded, '地图库'),
+      (Icons.history_rounded, '历史记录'),
       (Icons.person_rounded, '我的'),
     ];
     return SafeArea(

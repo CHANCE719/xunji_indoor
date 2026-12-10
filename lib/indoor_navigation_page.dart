@@ -12,8 +12,17 @@ import 'xunji_visual_system.dart';
 
 class NavigationPage extends StatefulWidget {
   final VoidCallback? onOpenCapture;
+  final bool showBack;
+  final String? initialBuildingId;
+  final String? initialFloorId;
 
-  const NavigationPage({super.key, this.onOpenCapture});
+  const NavigationPage({
+    super.key,
+    this.onOpenCapture,
+    this.showBack = false,
+    this.initialBuildingId,
+    this.initialFloorId,
+  });
 
   @override
   State<NavigationPage> createState() => NavigationPageState();
@@ -76,11 +85,22 @@ class NavigationPageState extends State<NavigationPage> {
     try {
       final buildings = await ApiService.getBuildings();
       if (!mounted) return;
+      final firstLoad = _selectedBuilding == null;
       Building? target;
-      for (final building in buildings) {
-        if (building.id == _selectedBuilding?.id) {
-          target = building;
-          break;
+      if (firstLoad && widget.initialBuildingId != null) {
+        for (final building in buildings) {
+          if (building.id == widget.initialBuildingId) {
+            target = building;
+            break;
+          }
+        }
+      }
+      if (target == null) {
+        for (final building in buildings) {
+          if (building.id == _selectedBuilding?.id) {
+            target = building;
+            break;
+          }
         }
       }
       target ??= buildings.isEmpty ? null : buildings.first;
@@ -98,7 +118,10 @@ class NavigationPageState extends State<NavigationPage> {
           _localization = null;
         });
       } else {
-        await _selectBuilding(target);
+        await _selectBuilding(
+          target,
+          floorId: firstLoad ? widget.initialFloorId : null,
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -320,7 +343,7 @@ class NavigationPageState extends State<NavigationPage> {
     return XunJiScaffold(
       title: '室内导航',
       subtitle: '选择楼层与起终点，计算真实路网路线',
-      showBack: false,
+      showBack: widget.showBack,
       actions: [
         _RoundAction(
           icon: Icons.refresh_rounded,

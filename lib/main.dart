@@ -9,7 +9,6 @@ import 'history_page.dart';
 import 'home_page.dart';
 import 'indoor_navigation_page.dart';
 import 'login_page.dart';
-import 'map_library_page.dart';
 import 'privacy_policy_page.dart';
 import 'profile_page.dart';
 import 'register_page.dart';
@@ -90,26 +89,46 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  static const List<int> _tabTargets = [0, 3, 4];
-
   int _index = 0;
-  final GlobalKey<NavigationPageState> _navigationKey =
-      GlobalKey<NavigationPageState>();
 
   void _selectTab(int index) {
     if (index == _index) return;
     setState(() => _index = index);
   }
 
-  void _openBuilding(String buildingId) {
-    setState(() => _index = 1);
-    _navigationKey.currentState?.openBuilding(buildingId);
+  void _pushNavigation({String? buildingId}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => NavigationPage(
+          showBack: true,
+          initialBuildingId: buildingId,
+          onOpenCapture: _pushCapture,
+        ),
+      ),
+    );
   }
 
-  Future<void> _onCaptureUploaded() async {
-    await _navigationKey.currentState?.reload();
+  void _pushCapture() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CapturePage(
+          showBack: true,
+          onUploaded: _onCaptureUploaded,
+        ),
+      ),
+    );
+  }
+
+  void _onCaptureUploaded() {
     if (!mounted) return;
-    setState(() => _index = 1);
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _pushNavigation();
+  }
+
+  int get _barIndex {
+    if (_index == 0) return 0;
+    if (_index == 1) return 2;
+    return -1;
   }
 
   @override
@@ -123,19 +142,26 @@ class _MainScreenState extends State<MainScreen> {
           index: _index,
           children: [
             HomePage(
-              onOpenTab: _selectTab,
-              onOpenBuilding: _openBuilding,
+              onOpenNavigation: () => _pushNavigation(),
+              onOpenCapture: _pushCapture,
+              onOpenProfile: () => _selectTab(1),
+              onOpenBuilding: (id) => _pushNavigation(buildingId: id),
             ),
-            NavigationPage(key: _navigationKey, onOpenCapture: () => _selectTab(2)),
-            CapturePage(onUploaded: _onCaptureUploaded),
-            MapLibraryPage(onOpenBuilding: _openBuilding),
             const UserHomePage(),
           ],
         ),
       ),
       bottomNavigationBar: XunJiBottomBar(
-        currentIndex: _tabTargets.indexOf(_index),
-        onSelected: (barIndex) => _selectTab(_tabTargets[barIndex]),
+        currentIndex: _barIndex,
+        onSelected: (barIndex) {
+          if (barIndex == 0) {
+            _selectTab(0);
+          } else if (barIndex == 1) {
+            Navigator.pushNamed(context, '/history');
+          } else {
+            _selectTab(1);
+          }
+        },
       ),
     );
   }

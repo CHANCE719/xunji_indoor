@@ -15,8 +15,13 @@ import 'xunji_visual_system.dart';
 
 class CapturePage extends StatefulWidget {
   final VoidCallback? onUploaded;
+  final bool showBack;
 
-  const CapturePage({super.key, this.onUploaded});
+  const CapturePage({
+    super.key,
+    this.onUploaded,
+    this.showBack = false,
+  });
 
   @override
   State<CapturePage> createState() => _CapturePageState();
@@ -484,7 +489,7 @@ class _CapturePageState extends State<CapturePage> {
     return XunJiScaffold(
       title: '采集建图',
       subtitle: '录制视频并上传，后端生成点云与路网',
-      showBack: false,
+      showBack: widget.showBack,
       actions: [
         _RoundAction(
           icon: Icons.refresh_rounded,
