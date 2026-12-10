@@ -206,38 +206,66 @@ class _GraphPainter extends CustomPainter {
             ..strokeWidth = 3
             ..strokeCap = StrokeCap.round)
           : edgePaint;
-      canvas.drawLine(transform.toScreen(from), transform.toScreen(to), paint);
+      final points = edge.geometry.length > 1
+          ? edge.geometry
+          : [Offset(from.x, from.y), Offset(to.x, to.y)];
+      final path = _pathFromWorld(points);
+      if (edge.kind == 'marker') {
+        _drawDashedPath(canvas, path, paint, dash: 4, gap: 4);
+      } else {
+        canvas.drawPath(path, paint);
+      }
     }
 
-    final routeNodes = routeNodeIds
-        .map((id) => nodeById[id])
-        .whereType<GraphNode>()
-        .toList();
-    if (routeNodes.length > 1) {
-      final path = Path()..moveTo(transform.toScreen(routeNodes.first).dx,
-          transform.toScreen(routeNodes.first).dy);
-      for (final node in routeNodes.skip(1)) {
-        final point = transform.toScreen(node);
-        path.lineTo(point.dx, point.dy);
+    if (routeNodeIds.length > 1) {
+      final path = Path();
+      var started = false;
+      for (var i = 0; i < routeNodeIds.length - 1; i++) {
+        final from = nodeById[routeNodeIds[i]];
+        final to = nodeById[routeNodeIds[i + 1]];
+        if (from == null || to == null) {
+          started = false;
+          continue;
+        }
+        final points = _routeSegment(from, to);
+        final first = transform.worldToScreen(points.first);
+        if (!started) {
+          path.moveTo(first.dx, first.dy);
+          started = true;
+        } else {
+          path.lineTo(first.dx, first.dy);
+        }
+        for (final point in points.skip(1)) {
+          final screen = transform.worldToScreen(point);
+          path.lineTo(screen.dx, screen.dy);
+        }
       }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 9
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = XunJiColors.blue
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 5
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
+      if (started) {
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 9
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round,
+        );
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = XunJiColors.blue
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round,
+        );
+      }
+    }
+
+    final degree = <String, int>{};
+    for (final edge in graph.edges) {
+      degree[edge.fromNodeId] = (degree[edge.fromNodeId] ?? 0) + 1;
+      degree[edge.toNodeId] = (degree[edge.toNodeId] ?? 0) + 1;
     }
 
     for (final node in graph.nodes) {
@@ -259,7 +287,14 @@ class _GraphPainter extends CustomPainter {
       final isStart = node.id == startNodeId;
       final isEnd = node.id == endNodeId;
       final isSelected = node.id == selectedNodeId;
-      final radius = isStart || isEnd ? 9.0 : 5.0;
+      final nodeDegree = degree[node.id] ?? 0;
+      final radius = isStart || isEnd
+          ? 9.0
+          : nodeDegree >= 3
+              ? 6.0
+              : nodeDegree == 1
+                  ? 3.6
+                  : 5.0;
       if (isSelected) {
         canvas.drawCircle(
           center,
@@ -287,6 +322,35 @@ class _GraphPainter extends CustomPainter {
     }
 
     _drawCurrentPosition(canvas);
+  }
+
+  Path _pathFromWorld(List<Offset> points) {
+    final path = Path();
+    final first = transform.worldToScreen(points.first);
+    path.moveTo(first.dx, first.dy);
+    for (final point in points.skip(1)) {
+      final screen = transform.worldToScreen(point);
+      path.lineTo(screen.dx, screen.dy);
+    }
+    return path;
+  }
+
+  List<Offset> _routeSegment(GraphNode from, GraphNode to) {
+    for (final edge in graph.edges) {
+      final matches =
+          (edge.fromNodeId == from.id && edge.toNodeId == to.id) ||
+              (edge.fromNodeId == to.id && edge.toNodeId == from.id);
+      if (!matches) continue;
+      if (edge.geometry.length < 2) break;
+      final fromPoint = Offset(from.x, from.y);
+      final forward =
+          (edge.geometry.first - fromPoint).distance <=
+              (edge.geometry.last - fromPoint).distance;
+      return forward
+          ? edge.geometry
+          : edge.geometry.reversed.toList();
+    }
+    return [Offset(from.x, from.y), Offset(to.x, to.y)];
   }
 
   void _drawCurrentPosition(Canvas canvas) {
@@ -467,7 +531,7 @@ class RouteCanvasLegend extends StatelessWidget {
             borderRadius: BorderRadius.circular(2),
           ),
         ),
-        '走廊通道',
+        '通道（真实路径）',
       ),
     );
     if (showCurrentPosition) {
@@ -495,14 +559,27 @@ class RouteCanvasLegend extends StatelessWidget {
     items.add(
       _item(
         Container(
-          width: 8,
-          height: 8,
+          width: 9,
+          height: 9,
           decoration: const BoxDecoration(
             color: XunJiColors.blue,
             shape: BoxShape.circle,
           ),
         ),
-        '路口 / 端点',
+        '路口',
+      ),
+    );
+    items.add(
+      _item(
+        Container(
+          width: 5,
+          height: 5,
+          decoration: const BoxDecoration(
+            color: XunJiColors.blue,
+            shape: BoxShape.circle,
+          ),
+        ),
+        '端点',
       ),
     );
 

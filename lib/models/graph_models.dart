@@ -39,12 +39,16 @@ class GraphEdge {
   final double distance;
   final String kind;
 
+  /// 走廊的真实中心线（世界坐标），没有时前端回退为直线。
+  final List<Offset> geometry;
+
   const GraphEdge({
     required this.id,
     required this.fromNodeId,
     required this.toNodeId,
     required this.distance,
     required this.kind,
+    this.geometry = const [],
   });
 
   factory GraphEdge.fromJson(Map<String, dynamic> json) {
@@ -54,6 +58,17 @@ class GraphEdge {
       toNodeId: json['toNodeId'].toString(),
       distance: (json['distance'] as num?)?.toDouble() ?? 0,
       kind: (json['kind'] ?? 'corridor').toString(),
+      geometry: (json['geometry'] as List<dynamic>? ?? [])
+          .whereType<List<dynamic>>()
+          .map((item) {
+            if (item.length < 2) return null;
+            final x = item[0];
+            final y = item[1];
+            if (x is! num || y is! num) return null;
+            return Offset(x.toDouble(), y.toDouble());
+          })
+          .whereType<Offset>()
+          .toList(),
     );
   }
 }
