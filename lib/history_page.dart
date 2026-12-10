@@ -44,12 +44,12 @@ class _HistoryPageState extends State<HistoryPage> {
       title: '历史记录',
       subtitle: '查看使用历史',
       showBack: widget.showBack,
-      // 作为底部标签页时，底部留白 = 悬浮导航栏高度；系统手势区由外层 SafeArea 负责
+      // 作为底部标签页时，底部不预留固定空白，改为让列表滚到导航栏后方
       padding: EdgeInsets.fromLTRB(
         20,
         18,
         20,
-        widget.showBack ? 24 : 88,
+        widget.showBack ? 24 : 0,
       ),
       child: Column(
         children: [
@@ -71,10 +71,18 @@ class _HistoryPageState extends State<HistoryPage> {
           const SizedBox(height: 20),
           Expanded(
             child: _filteredItems.isEmpty
-                ? _buildEmptyState()
+                ? Padding(
+                    padding: EdgeInsets.only(
+                        bottom: widget.showBack ? 0 : 88),
+                    child: _buildEmptyState(),
+                  )
                 : ListView.builder(
-                    padding:
-                        const EdgeInsets.only(left: 4, right: 4, bottom: 16),
+                    // 底部留出导航栏高度，最后一条才能完整滚上来
+                    padding: EdgeInsets.only(
+                      left: 4,
+                      right: 4,
+                      bottom: widget.showBack ? 16 : 100,
+                    ),
                     itemCount: _filteredItems.length,
                     itemBuilder: (context, index) {
                       return _buildHistoryCard(_filteredItems[index]);
