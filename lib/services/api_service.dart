@@ -223,10 +223,12 @@ class ApiService {
     String floorId, {
     required List<Map<String, dynamic>> nodes,
     required List<Map<String, dynamic>> edges,
+    List<Map<String, dynamic>> regions = const [],
   }) async {
     final response = await _putJson('/api/floors/$floorId/graph', {
       'nodes': nodes,
       'edges': edges,
+      'regions': regions,
     });
     _ensureSuccess(response);
   }

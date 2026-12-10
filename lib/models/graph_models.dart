@@ -73,9 +73,43 @@ class GraphEdge {
   }
 }
 
+class GraphRegion {
+  final String id;
+  final String name;
+  final String kind;
+  final List<Offset> points;
+
+  const GraphRegion({
+    required this.id,
+    required this.name,
+    this.kind = 'region',
+    required this.points,
+  });
+
+  factory GraphRegion.fromJson(Map<String, dynamic> json) {
+    final points = <Offset>[];
+    for (final item in json['points'] as List<dynamic>? ?? []) {
+      if (item is List && item.length >= 2) {
+        final x = item[0];
+        final y = item[1];
+        if (x is num && y is num) {
+          points.add(Offset(x.toDouble(), y.toDouble()));
+        }
+      }
+    }
+    return GraphRegion(
+      id: json['id'].toString(),
+      name: (json['name'] ?? '').toString(),
+      kind: (json['kind'] ?? 'region').toString(),
+      points: points,
+    );
+  }
+}
+
 class FloorGraph {
   final List<GraphNode> nodes;
   final List<GraphEdge> edges;
+  final List<GraphRegion> regions;
 
   /// 重建时扫描到的区域轮廓（世界坐标），用于在画布上画路网背景。
   final List<List<Offset>> footprint;
@@ -86,6 +120,7 @@ class FloorGraph {
   const FloorGraph({
     required this.nodes,
     required this.edges,
+    this.regions = const [],
     this.footprint = const [],
     this.cameraPath = const [],
   });
@@ -99,6 +134,9 @@ class FloorGraph {
           .toList(),
       edges: (json['edges'] as List<dynamic>? ?? [])
           .map((e) => GraphEdge.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      regions: (json['regions'] as List<dynamic>? ?? [])
+          .map((e) => GraphRegion.fromJson(e as Map<String, dynamic>))
           .toList(),
       footprint: (json['footprint'] as List<dynamic>? ?? [])
           .whereType<List<dynamic>>()

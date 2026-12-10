@@ -13,6 +13,9 @@ class RouteCanvas extends StatelessWidget {
   final String? selectedNodeId;
   final Offset? currentPosition;
   final double currentConfidence;
+  final bool showEdges;
+  final bool showCameraPath;
+  final List<Offset> draftRegion;
   final ValueChanged<GraphNode>? onNodeTap;
   final ValueChanged<Offset>? onEmptyTap;
 
@@ -25,6 +28,9 @@ class RouteCanvas extends StatelessWidget {
     this.selectedNodeId,
     this.currentPosition,
     this.currentConfidence = 0.5,
+    this.showEdges = true,
+    this.showCameraPath = true,
+    this.draftRegion = const [],
     this.onNodeTap,
     this.onEmptyTap,
   });
@@ -64,6 +70,9 @@ class RouteCanvas extends StatelessWidget {
                 selectedNodeId: selectedNodeId,
                 currentPosition: currentPosition,
                 currentConfidence: currentConfidence,
+                showEdges: showEdges,
+                showCameraPath: showCameraPath,
+                draftRegion: draftRegion,
               ),
             ),
           ),
@@ -160,6 +169,9 @@ class _GraphPainter extends CustomPainter {
   final String? selectedNodeId;
   final Offset? currentPosition;
   final double currentConfidence;
+  final bool showEdges;
+  final bool showCameraPath;
+  final List<Offset> draftRegion;
 
   _GraphPainter({
     required this.graph,
@@ -170,6 +182,9 @@ class _GraphPainter extends CustomPainter {
     this.selectedNodeId,
     this.currentPosition,
     this.currentConfidence = 0.5,
+    this.showEdges = true,
+    this.showCameraPath = true,
+    this.draftRegion = const [],
   });
 
   @override
@@ -188,7 +203,11 @@ class _GraphPainter extends CustomPainter {
     }
 
     _drawFootprint(canvas);
-    _drawCameraPath(canvas);
+    _drawRegions(canvas);
+    if (showCameraPath) {
+      _drawCameraPath(canvas);
+    }
+    _drawDraftRegion(canvas);
 
     final nodeById = {for (final node in graph.nodes) node.id: node};
 
@@ -196,24 +215,26 @@ class _GraphPainter extends CustomPainter {
       ..color = const Color(0xFFB8CCE6)
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;
-    for (final edge in graph.edges) {
-      final from = nodeById[edge.fromNodeId];
-      final to = nodeById[edge.toNodeId];
-      if (from == null || to == null) continue;
-      final paint = edge.kind == 'stairs'
-          ? (Paint()
-            ..color = XunJiColors.purple.withOpacity(.7)
-            ..strokeWidth = 3
-            ..strokeCap = StrokeCap.round)
-          : edgePaint;
-      final points = edge.geometry.length > 1
-          ? edge.geometry
-          : [Offset(from.x, from.y), Offset(to.x, to.y)];
-      final path = _pathFromWorld(points);
-      if (edge.kind == 'marker') {
-        _drawDashedPath(canvas, path, paint, dash: 4, gap: 4);
-      } else {
-        canvas.drawPath(path, paint);
+    if (showEdges) {
+      for (final edge in graph.edges) {
+        final from = nodeById[edge.fromNodeId];
+        final to = nodeById[edge.toNodeId];
+        if (from == null || to == null) continue;
+        final paint = edge.kind == 'stairs'
+            ? (Paint()
+              ..color = XunJiColors.purple.withOpacity(.7)
+              ..strokeWidth = 3
+              ..strokeCap = StrokeCap.round)
+            : edgePaint;
+        final points = edge.geometry.length > 1
+            ? edge.geometry
+            : [Offset(from.x, from.y), Offset(to.x, to.y)];
+        final path = _pathFromWorld(points);
+        if (edge.kind == 'marker') {
+          _drawDashedPath(canvas, path, paint, dash: 4, gap: 4);
+        } else {
+          canvas.drawPath(path, paint);
+        }
       }
     }
 
@@ -322,6 +343,93 @@ class _GraphPainter extends CustomPainter {
     }
 
     _drawCurrentPosition(canvas);
+  }
+
+  void _drawRegions(Canvas canvas) {
+    for (final region in graph.regions) {
+      if (region.points.length < 3) continue;
+      final path = _pathFromWorld(region.points)..close();
+      final color = switch (region.kind) {
+        'room' => XunJiColors.blue,
+        'obstacle' => XunJiColors.coral,
+        _ => XunJiColors.mint,
+      };
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color.withOpacity(.16)
+          ..style = PaintingStyle.fill,
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color.withOpacity(.6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
+      if (region.name.isNotEmpty) {
+        var sumX = 0.0;
+        var sumY = 0.0;
+        for (final point in region.points) {
+          sumX += point.dx;
+          sumY += point.dy;
+        }
+        final centroid = Offset(
+          sumX / region.points.length,
+          sumY / region.points.length,
+        );
+        _drawLabel(
+          canvas,
+          transform.worldToScreen(centroid),
+          region.name,
+          false,
+        );
+      }
+    }
+  }
+
+  void _drawDraftRegion(Canvas canvas) {
+    if (draftRegion.isEmpty) return;
+    const color = Color(0xFFFFB74D);
+    final path = Path();
+    final first = transform.worldToScreen(draftRegion.first);
+    path.moveTo(first.dx, first.dy);
+    for (final point in draftRegion.skip(1)) {
+      final screen = transform.worldToScreen(point);
+      path.lineTo(screen.dx, screen.dy);
+    }
+    _drawDashedPath(
+      canvas,
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round,
+      dash: 6,
+      gap: 5,
+    );
+    if (draftRegion.length >= 3) {
+      final last = transform.worldToScreen(draftRegion.last);
+      final closePath = Path()
+        ..moveTo(last.dx, last.dy)
+        ..lineTo(first.dx, first.dy);
+      _drawDashedPath(
+        canvas,
+        closePath,
+        Paint()
+          ..color = color.withOpacity(.5)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+        dash: 4,
+        gap: 4,
+      );
+    }
+    for (final point in draftRegion) {
+      final screen = transform.worldToScreen(point);
+      canvas.drawCircle(screen, 5, Paint()..color = Colors.white);
+      canvas.drawCircle(screen, 3, Paint()..color = color);
+    }
   }
 
   Path _pathFromWorld(List<Offset> points) {
@@ -475,12 +583,16 @@ class RouteCanvasLegend extends StatelessWidget {
   final bool showFootprint;
   final bool showCameraPath;
   final bool showCurrentPosition;
+  final bool showEdges;
+  final bool showRegions;
 
   const RouteCanvasLegend({
     super.key,
     this.showFootprint = true,
     this.showCameraPath = true,
     this.showCurrentPosition = false,
+    this.showEdges = true,
+    this.showRegions = false,
   });
 
   @override
@@ -521,19 +633,38 @@ class RouteCanvasLegend extends StatelessWidget {
         ),
       );
     }
-    items.add(
-      _item(
-        Container(
-          width: 14,
-          height: 3,
-          decoration: BoxDecoration(
-            color: const Color(0xFFB8CCE6),
-            borderRadius: BorderRadius.circular(2),
+    if (showRegions) {
+      items.add(
+        _item(
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: XunJiColors.mint.withOpacity(.2),
+              border: Border.all(
+                  color: XunJiColors.mint.withOpacity(.7)),
+              borderRadius: BorderRadius.circular(3),
+            ),
           ),
+          '标记区域',
         ),
-        '通道（真实路径）',
-      ),
-    );
+      );
+    }
+    if (showEdges) {
+      items.add(
+        _item(
+          Container(
+            width: 14,
+            height: 3,
+            decoration: BoxDecoration(
+              color: const Color(0xFFB8CCE6),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          '通道（真实路径）',
+        ),
+      );
+    }
     if (showCurrentPosition) {
       items.add(
         _item(

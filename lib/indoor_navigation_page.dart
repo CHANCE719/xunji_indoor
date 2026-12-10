@@ -538,8 +538,10 @@ class NavigationPageState extends State<NavigationPage> {
                 alignment: Alignment.centerLeft,
                 child: RouteCanvasLegend(
                   showFootprint: _graph.footprint.isNotEmpty,
-                  showCameraPath: _graph.cameraPath.length > 1,
+                  showCameraPath: false,
                   showCurrentPosition: showPosition,
+                  showEdges: false,
+                  showRegions: _graph.regions.isNotEmpty,
                 ),
               ),
             ),
@@ -630,6 +632,8 @@ class NavigationPageState extends State<NavigationPage> {
           ? Offset(_localization!.x, _localization!.y)
           : null,
       currentConfidence: _localization?.confidence ?? 0.5,
+      showEdges: false,
+      showCameraPath: false,
       onNodeTap: _handleNodeTap,
     );
   }

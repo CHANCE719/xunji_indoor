@@ -8,7 +8,7 @@ import 'services/api_service.dart';
 import 'widgets/route_canvas.dart';
 import 'xunji_visual_system.dart';
 
-enum _EditMode { select, add, connect, delete }
+enum _EditMode { select, add, connect, delete, region }
 
 class GraphEditorPage extends StatefulWidget {
   final FloorInfo floor;
@@ -26,8 +26,10 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   bool _dirty = false;
   List<GraphNode> _nodes = [];
   List<GraphEdge> _edges = [];
+  List<GraphRegion> _regions = [];
   List<List<Offset>> _footprint = const [];
   List<Offset> _cameraPath = const [];
+  List<Offset> _draftRegion = [];
   _EditMode _mode = _EditMode.add;
   String? _selectedId;
   String? _connectFromId;
@@ -54,12 +56,14 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       setState(() {
         _nodes = List.of(graph.nodes);
         _edges = List.of(graph.edges);
+        _regions = List.of(graph.regions);
         _footprint = graph.footprint;
         _cameraPath = graph.cameraPath;
         _loading = false;
         _dirty = false;
         _selectedId = null;
         _connectFromId = null;
+        _draftRegion = [];
       });
     } catch (e) {
       if (!mounted) return;
@@ -80,6 +84,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       if (mode != _EditMode.select) {
         _selectedId = null;
       }
+      if (mode != _EditMode.region) {
+        _draftRegion = [];
+      }
     });
   }
 
@@ -93,6 +100,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         _handleConnectTap(node);
       case _EditMode.delete:
         _deleteNode(node);
+      case _EditMode.region:
+        break;
     }
   }
 
@@ -181,6 +190,198 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     });
   }
 
+  void _handleEmptyTap(Offset point) {
+    switch (_mode) {
+      case _EditMode.add:
+        _addNodeAt(point);
+      case _EditMode.region:
+        setState(() => _draftRegion = [..._draftRegion, point]);
+      case _EditMode.delete:
+        _deleteAtPoint(point);
+      case _EditMode.select:
+      case _EditMode.connect:
+        break;
+    }
+  }
+
+  Future<void> _finishRegion() async {
+    if (_draftRegion.length < 3) {
+      _showMessage('至少需要 3 个点才能围成区域');
+      return;
+    }
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('标记区域'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 32,
+          decoration: const InputDecoration(
+            labelText: '区域名称',
+            hintText: '例如：会议室、展厅、禁止通行区',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(context).pop(controller.text.trim()),
+            child: const Text('完成'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || !mounted) return;
+    if (name.isEmpty) {
+      _showMessage('请填写区域名称');
+      return;
+    }
+    setState(() {
+      _regions = [
+        ..._regions,
+        GraphRegion(
+          id: _newId('r'),
+          name: name,
+          kind: 'region',
+          points: List.of(_draftRegion),
+        ),
+      ];
+      _draftRegion = [];
+      _dirty = true;
+    });
+  }
+
+  void _cancelRegion() {
+    setState(() => _draftRegion = []);
+  }
+
+  void _deleteAtPoint(Offset point) {
+    for (final region in _regions.reversed) {
+      if (_pointInPolygon(point, region.points)) {
+        _deleteRegion(region);
+        return;
+      }
+    }
+    _deleteEdgeAt(point);
+  }
+
+  Future<void> _deleteRegion(GraphRegion region) async {
+    final ok = await _confirm(
+      '删除区域',
+      '确定删除“${region.name.isEmpty ? '未命名区域' : region.name}”？',
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _regions =
+          _regions.where((item) => item.id != region.id).toList();
+      _dirty = true;
+    });
+  }
+
+  void _deleteEdgeAt(Offset point) {
+    GraphEdge? target;
+    var best = 0.22;
+    for (final edge in _edges) {
+      final from = _nodeById(edge.fromNodeId);
+      final to = _nodeById(edge.toNodeId);
+      if (from == null || to == null) continue;
+      final points = edge.geometry.length > 1
+          ? edge.geometry
+          : [Offset(from.x, from.y), Offset(to.x, to.y)];
+      for (var i = 0; i < points.length - 1; i++) {
+        final distance =
+            _distanceToSegment(point, points[i], points[i + 1]);
+        if (distance < best) {
+          best = distance;
+          target = edge;
+        }
+      }
+    }
+    if (target == null) return;
+    final edgeToDelete = target;
+    setState(() {
+      _edges =
+          _edges.where((item) => item.id != edgeToDelete.id).toList();
+      _dirty = true;
+    });
+    _showMessage('已删除连线');
+  }
+
+  GraphNode? _nodeById(String id) {
+    for (final node in _nodes) {
+      if (node.id == id) return node;
+    }
+    return null;
+  }
+
+  bool _pointInPolygon(Offset point, List<Offset> polygon) {
+    if (polygon.length < 3) return false;
+    var inside = false;
+    for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      final xi = polygon[i].dx;
+      final yi = polygon[i].dy;
+      final xj = polygon[j].dx;
+      final yj = polygon[j].dy;
+      final crosses = (yi > point.dy) != (yj > point.dy) &&
+          point.dx < (xj - xi) * (point.dy - yi) / (yj - yi) + xi;
+      if (crosses) inside = !inside;
+    }
+    return inside;
+  }
+
+  double _distanceToSegment(Offset point, Offset start, Offset end) {
+    final dx = end.dx - start.dx;
+    final dy = end.dy - start.dy;
+    if (dx == 0 && dy == 0) return (point - start).distance;
+    final t = ((point.dx - start.dx) * dx + (point.dy - start.dy) * dy) /
+        (dx * dx + dy * dy);
+    final clamped = t.clamp(0.0, 1.0).toDouble();
+    final projection =
+        Offset(start.dx + dx * clamped, start.dy + dy * clamped);
+    return (point - projection).distance;
+  }
+
+  Future<bool> _confirm(String title, String content) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _clearAll() async {
+    final ok = await _confirm('清空路网', '确定清空所有节点、连线和标记区域？');
+    if (!ok || !mounted) return;
+    setState(() {
+      _nodes = [];
+      _edges = [];
+      _regions = [];
+      _draftRegion = [];
+      _selectedId = null;
+      _connectFromId = null;
+      _dirty = true;
+    });
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -201,6 +402,16 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                   'fromNodeId': edge.fromNodeId,
                   'toNodeId': edge.toNodeId,
                   'kind': edge.kind,
+                })
+            .toList(),
+        regions: _regions
+            .map((region) => {
+                  'id': region.id,
+                  'name': region.name,
+                  'kind': region.kind,
+                  'points': region.points
+                      .map((point) => {'x': point.dx, 'y': point.dy})
+                      .toList(),
                 })
             .toList(),
       );
@@ -225,6 +436,14 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       title: '编辑路网',
       subtitle: '${widget.floor.name} · 第 ${widget.floor.level} 层',
       actions: [
+        else
+          IconButton(
+            onPressed: (_nodes.isEmpty && _edges.isEmpty && _regions.isEmpty)
+                ? null
+                : _clearAll,
+            tooltip: '清空路网',
+            icon: const Icon(Icons.delete_sweep_rounded),
+          ),
         if (_saving)
           const Padding(
             padding: EdgeInsets.all(12),
@@ -282,12 +501,15 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 graph: FloorGraph(
                   nodes: _nodes,
                   edges: _edges,
+                  regions: _regions,
                   footprint: _footprint,
                   cameraPath: _cameraPath,
                 ),
                 selectedNodeId: _selectedId,
+                draftRegion: _draftRegion,
+                showCameraPath: false,
                 onNodeTap: _handleNodeTap,
-                onEmptyTap: _mode == _EditMode.add ? _addNodeAt : null,
+                onEmptyTap: _handleEmptyTap,
               ),
             ),
           ),
@@ -312,6 +534,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 _modeChip(_EditMode.add, Icons.add_location_alt_rounded, '添加'),
                 _modeChip(_EditMode.connect, Icons.polyline_rounded, '连接'),
                 _modeChip(_EditMode.delete, Icons.delete_outline_rounded, '删除'),
+                _modeChip(_EditMode.region, Icons.gesture_rounded, '画区域'),
               ],
             ),
           ),
@@ -334,6 +557,34 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                   label: const Text('楼梯边'),
                   onSelected: (value) => setState(() => _stairsEdge = value),
                 ),
+              ],
+            ),
+          ],
+          if (_mode == _EditMode.region) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _draftRegion.isEmpty
+                        ? '点按画布依次添加区域顶点'
+                        : '已添加 ${_draftRegion.length} 个顶点',
+                    style: const TextStyle(
+                        color: XunJiColors.subText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600),
+                  ),
+                ),
+                TextButton(
+                  onPressed:
+                      _draftRegion.length >= 3 ? _finishRegion : null,
+                  child: const Text('完成区域'),
+                ),
+                if (_draftRegion.isNotEmpty)
+                  TextButton(
+                    onPressed: _cancelRegion,
+                    child: const Text('取消'),
+                  ),
               ],
             ),
           ],
@@ -375,7 +626,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       _EditMode.select => '点按节点可选中查看',
       _EditMode.add => '点按画布空白处添加节点',
       _EditMode.connect => '依次点两个节点创建连接',
-      _EditMode.delete => '点按节点删除，关联边会一起删除',
+      _EditMode.delete => '点按节点删除；点按区域或连线也可删除',
+      _EditMode.region => '点按画布依次添加顶点，至少 3 个点后完成区域',
     };
     return FrostCard(
       radius: 22,
@@ -395,7 +647,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             ),
           ),
           Text(
-            '${_nodes.length} 点 / ${_edges.length} 边',
+            '${_nodes.length} 点 / ${_edges.length} 边 / ${_regions.length} 区域',
             style: const TextStyle(
                 color: XunJiColors.ink,
                 fontSize: 12,
