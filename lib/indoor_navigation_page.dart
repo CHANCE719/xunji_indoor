@@ -40,14 +40,33 @@ class NavigationPageState extends State<NavigationPage> {
   bool _routeLoading = false;
   String? _routeError;
   LocalizationResult? _localization;
+  Future<void>? _buildingsFuture;
 
   @override
   void initState() {
     super.initState();
-    _loadBuildings();
+    _buildingsFuture = _loadBuildings();
   }
 
-  Future<void> reload() => _loadBuildings();
+  Future<void> reload() {
+    _buildingsFuture = _loadBuildings();
+    return _buildingsFuture!;
+  }
+
+  /// 从首页地图库或地图库页进入时，直接选中对应建筑。
+  Future<void> openBuilding(String buildingId, {String? floorId}) async {
+    await (_buildingsFuture ??= _loadBuildings());
+    if (!mounted) return;
+    Building? target;
+    for (final building in _buildings) {
+      if (building.id == buildingId) {
+        target = building;
+        break;
+      }
+    }
+    if (target == null) return;
+    await _selectBuilding(target, floorId: floorId);
+  }
 
   Future<void> _loadBuildings() async {
     setState(() {
@@ -90,7 +109,7 @@ class NavigationPageState extends State<NavigationPage> {
     }
   }
 
-  Future<void> _selectBuilding(Building building) async {
+  Future<void> _selectBuilding(Building building, {String? floorId}) async {
     setState(() {
       _selectedBuilding = building;
       _floors = [];
@@ -102,10 +121,10 @@ class NavigationPageState extends State<NavigationPage> {
       _routeError = null;
       _localization = null;
     });
-    await _loadFloors(building.id);
+    await _loadFloors(building.id, floorId: floorId);
   }
 
-  Future<void> _loadFloors(String buildingId) async {
+  Future<void> _loadFloors(String buildingId, {String? floorId}) async {
     setState(() {
       _floorsLoading = true;
       _floorsError = null;
@@ -117,8 +136,17 @@ class NavigationPageState extends State<NavigationPage> {
         _floors = floors;
         _floorsLoading = false;
       });
-      if (floors.isNotEmpty) {
-        await _selectFloor(floors.first);
+      FloorInfo? target = floors.isEmpty ? null : floors.first;
+      if (floorId != null) {
+        for (final floor in floors) {
+          if (floor.id == floorId) {
+            target = floor;
+            break;
+          }
+        }
+      }
+      if (target != null) {
+        await _selectFloor(target);
       }
     } catch (e) {
       if (!mounted) return;

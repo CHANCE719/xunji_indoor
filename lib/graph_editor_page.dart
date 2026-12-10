@@ -209,34 +209,10 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       _showMessage('至少需要 3 个点才能围成区域');
       return;
     }
-    final controller = TextEditingController();
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('标记区域'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 32,
-          decoration: const InputDecoration(
-            labelText: '区域名称',
-            hintText: '例如：会议室、展厅、禁止通行区',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('完成'),
-          ),
-        ],
-      ),
+      builder: (_) => const _RegionNameDialog(),
     );
-    controller.dispose();
     if (name == null || !mounted) return;
     if (name.isEmpty) {
       _showMessage('请填写区域名称');
@@ -525,17 +501,16 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       child: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _modeChip(_EditMode.select, Icons.near_me_rounded, '选择'),
-                _modeChip(_EditMode.add, Icons.add_location_alt_rounded, '添加'),
-                _modeChip(_EditMode.connect, Icons.polyline_rounded, '连接'),
-                _modeChip(_EditMode.delete, Icons.delete_outline_rounded, '删除'),
-                _modeChip(_EditMode.region, Icons.gesture_rounded, '画区域'),
-              ],
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _modeChip(_EditMode.select, Icons.near_me_rounded, '选择'),
+              _modeChip(_EditMode.add, Icons.add_location_alt_rounded, '添加'),
+              _modeChip(_EditMode.connect, Icons.polyline_rounded, '连接'),
+              _modeChip(_EditMode.delete, Icons.delete_outline_rounded, '删除'),
+              _modeChip(_EditMode.region, Icons.gesture_rounded, '画区域'),
+            ],
           ),
           if (_mode == _EditMode.connect) ...[
             const SizedBox(height: 6),
@@ -594,29 +569,26 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   Widget _modeChip(_EditMode mode, IconData icon, String label) {
     final selected = _mode == mode;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        selected: selected,
-        showCheckmark: false,
-        avatar: Icon(icon,
-            size: 17,
-            color: selected ? XunJiColors.blue : XunJiColors.subText),
-        label: Text(label),
-        labelStyle: TextStyle(
-          color: selected ? XunJiColors.blue : XunJiColors.subText,
-          fontWeight: FontWeight.w700,
-          fontSize: 12,
-        ),
-        selectedColor: XunJiColors.blue.withOpacity(.14),
-        backgroundColor: Colors.white.withOpacity(.55),
-        side: BorderSide(
-          color: selected
-              ? XunJiColors.blue.withOpacity(.45)
-              : Colors.white.withOpacity(.8),
-        ),
-        onSelected: (_) => _setMode(mode),
+    return ChoiceChip(
+      selected: selected,
+      showCheckmark: false,
+      avatar: Icon(icon,
+          size: 17,
+          color: selected ? XunJiColors.blue : XunJiColors.subText),
+      label: Text(label),
+      labelStyle: TextStyle(
+        color: selected ? XunJiColors.blue : XunJiColors.subText,
+        fontWeight: FontWeight.w700,
+        fontSize: 12,
       ),
+      selectedColor: XunJiColors.blue.withOpacity(.14),
+      backgroundColor: Colors.white.withOpacity(.55),
+      side: BorderSide(
+        color: selected
+            ? XunJiColors.blue.withOpacity(.45)
+            : Colors.white.withOpacity(.8),
+      ),
+      onSelected: (_) => _setMode(mode),
     );
   }
 
@@ -654,6 +626,52 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _RegionNameDialog extends StatefulWidget {
+  const _RegionNameDialog();
+
+  @override
+  State<_RegionNameDialog> createState() => _RegionNameDialogState();
+}
+
+class _RegionNameDialogState extends State<_RegionNameDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('标记区域'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 32,
+        decoration: const InputDecoration(
+          labelText: '区域名称',
+          hintText: '例如：会议室、展厅、禁止通行区',
+        ),
+        onSubmitted: (value) =>
+            Navigator.of(context).pop(value.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('完成'),
+        ),
+      ],
     );
   }
 }

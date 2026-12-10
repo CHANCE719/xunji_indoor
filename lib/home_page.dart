@@ -9,8 +9,13 @@ import 'xunji_visual_system.dart';
 
 class HomePage extends StatefulWidget {
   final ValueChanged<int> onOpenTab;
+  final ValueChanged<String>? onOpenBuilding;
 
-  const HomePage({super.key, required this.onOpenTab});
+  const HomePage({
+    super.key,
+    required this.onOpenTab,
+    this.onOpenBuilding,
+  });
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -392,7 +397,14 @@ class _HomePageState extends State<HomePage> {
           padding: const EdgeInsets.only(bottom: 12),
           child: FrostCard(
             padding: const EdgeInsets.all(16),
-            onTap: () => widget.onOpenTab(1),
+            onTap: () {
+              final onOpenBuilding = widget.onOpenBuilding;
+              if (onOpenBuilding != null) {
+                onOpenBuilding(building.id);
+              } else {
+                widget.onOpenTab(1);
+              }
+            },
             child: Row(
               children: [
                 Container(

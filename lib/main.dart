@@ -9,6 +9,7 @@ import 'history_page.dart';
 import 'home_page.dart';
 import 'indoor_navigation_page.dart';
 import 'login_page.dart';
+import 'map_library_page.dart';
 import 'privacy_policy_page.dart';
 import 'profile_page.dart';
 import 'register_page.dart';
@@ -89,6 +90,8 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
+  static const List<int> _tabTargets = [0, 3, 4];
+
   int _index = 0;
   final GlobalKey<NavigationPageState> _navigationKey =
       GlobalKey<NavigationPageState>();
@@ -96,6 +99,11 @@ class _MainScreenState extends State<MainScreen> {
   void _selectTab(int index) {
     if (index == _index) return;
     setState(() => _index = index);
+  }
+
+  void _openBuilding(String buildingId) {
+    setState(() => _index = 1);
+    _navigationKey.currentState?.openBuilding(buildingId);
   }
 
   Future<void> _onCaptureUploaded() async {
@@ -114,16 +122,20 @@ class _MainScreenState extends State<MainScreen> {
         child: IndexedStack(
           index: _index,
           children: [
-            HomePage(onOpenTab: _selectTab),
+            HomePage(
+              onOpenTab: _selectTab,
+              onOpenBuilding: _openBuilding,
+            ),
             NavigationPage(key: _navigationKey, onOpenCapture: () => _selectTab(2)),
             CapturePage(onUploaded: _onCaptureUploaded),
+            MapLibraryPage(onOpenBuilding: _openBuilding),
             const UserHomePage(),
           ],
         ),
       ),
       bottomNavigationBar: XunJiBottomBar(
-        currentIndex: _index,
-        onSelected: _selectTab,
+        currentIndex: _tabTargets.indexOf(_index),
+        onSelected: (barIndex) => _selectTab(_tabTargets[barIndex]),
       ),
     );
   }

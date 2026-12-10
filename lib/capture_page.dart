@@ -791,10 +791,23 @@ class _CapturePageState extends State<CapturePage> {
         const SizedBox(width: 12),
         FrostCard(
           radius: 22,
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           onTap: _recording ? null : _pickFromGallery,
-          child: const Icon(Icons.video_library_rounded,
-              color: XunJiColors.blue),
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.video_library_rounded, color: XunJiColors.blue),
+              SizedBox(height: 4),
+              Text(
+                '选择视频',
+                style: TextStyle(
+                  color: XunJiColors.blue,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -915,7 +928,7 @@ class _CapturePageState extends State<CapturePage> {
                 Text(
                     _videoFromCamera
                         ? '手机录制，时长 ${_formatDuration(_elapsed)}'
-                        : '来自相册，无实时标记',
+                        : '来自相册，将自动识别语音标记',
                     style: const TextStyle(
                         color: XunJiColors.subText, fontSize: 12)),
               ],
