@@ -23,7 +23,9 @@ class _LoginPageState extends State<LoginPage> {
     final success = await userManager.login(_emailController.text.trim(), _passwordController.text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(success ? '登录成功' : (userManager.lastError ?? '登录失败，请检查邮箱和密码'))));
-    if (success) Navigator.of(context).popUntil((route) => route.isFirst);
+    if (success) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+    }
   }
 
   @override

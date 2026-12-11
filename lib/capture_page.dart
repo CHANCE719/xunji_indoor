@@ -57,6 +57,7 @@ class _CapturePageState extends State<CapturePage> {
   String? _jobId;
   Map<String, dynamic>? _job;
   Timer? _jobTimer;
+  bool _cancelling = false;
 
   @override
   void initState() {
@@ -439,10 +440,30 @@ class _CapturePageState extends State<CapturePage> {
 
   void _startPolling(String jobId) {
     _jobTimer?.cancel();
+    _cancelling = false;
     _pollJob(jobId);
     _jobTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       _pollJob(jobId);
     });
+  }
+
+  Future<void> _cancelJob() async {
+    final jobId = _jobId;
+    if (jobId == null || _cancelling) return;
+    setState(() => _cancelling = true);
+    try {
+      final job = await ApiService.cancelJob(jobId);
+      if (!mounted) return;
+      setState(() {
+        _job = job;
+        _cancelling = false;
+      });
+      _showSnack('已请求取消，正在停止任务');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _cancelling = false);
+      _showSnack('取消失败：$e');
+    }
   }
 
   Future<void> _pollJob(String jobId) async {
@@ -468,9 +489,17 @@ class _CapturePageState extends State<CapturePage> {
         _jobTimer?.cancel();
         setState(() {
           _uploading = false;
+          _cancelling = false;
           _uploadError =
               (job['message'] ?? '重建失败，请查看服务器日志').toString();
         });
+      } else if (status == 'cancelled') {
+        _jobTimer?.cancel();
+        setState(() {
+          _uploading = false;
+          _cancelling = false;
+        });
+        _showSnack('任务已取消');
       }
     } catch (e) {
       if (!mounted) return;
@@ -964,7 +993,12 @@ class _CapturePageState extends State<CapturePage> {
         ? XunJiColors.mint
         : status == 'failed'
             ? XunJiColors.coral
-            : XunJiColors.blue;
+            : status == 'cancelled'
+                ? Colors.grey
+                : XunJiColors.blue;
+    final canCancel = _jobId != null &&
+        (status == 'queued' || status == 'running') &&
+        !_cancelling;
     return FrostCard(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -979,6 +1013,27 @@ class _CapturePageState extends State<CapturePage> {
                       color: XunJiColors.ink,
                       fontWeight: FontWeight.w900)),
               const Spacer(),
+              if (canCancel || _cancelling) ...[
+                SizedBox(
+                  height: 32,
+                  child: OutlinedButton.icon(
+                    onPressed: canCancel ? _cancelJob : null,
+                    icon: const Icon(Icons.cancel_outlined, size: 16),
+                    label: Text(_cancelling ? '取消中...' : '取消任务'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: XunJiColors.coral,
+                      side: BorderSide(
+                          color: XunJiColors.coral.withOpacity(.5)),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16)),
+                      textStyle: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Text('$progress%',
                   style: TextStyle(
                       color: color, fontWeight: FontWeight.w900)),
@@ -1036,6 +1091,8 @@ class _CapturePageState extends State<CapturePage> {
         return '已完成';
       case 'failed':
         return '失败';
+      case 'cancelled':
+        return '已取消';
       default:
         return '未知状态';
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'graph_editor_page.dart';
 import 'localization_page.dart';
+import 'pointcloud_page.dart';
 import 'models/building.dart';
 import 'models/graph_models.dart';
 import 'models/localization_result.dart';
@@ -346,6 +347,10 @@ class NavigationPageState extends State<NavigationPage> {
       showBack: widget.showBack,
       actions: [
         _RoundAction(
+          icon: Icons.view_in_ar_rounded,
+          onTap: _openPointCloud,
+        ),
+        _RoundAction(
           icon: Icons.refresh_rounded,
           onTap: () {
             _loadBuildings();
@@ -353,6 +358,24 @@ class NavigationPageState extends State<NavigationPage> {
         ),
       ],
       child: _buildContent(),
+    );
+  }
+
+  void _openPointCloud() {
+    final floor = _selectedFloor;
+    if (floor == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先选择一个楼层')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PointcloudPage(
+          floorId: floor.id,
+          floorName: floor.name,
+        ),
+      ),
     );
   }
 

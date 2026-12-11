@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'ai_assistant_page.dart';
+import 'services/api_service.dart';
 import 'capture_page.dart';
 import 'config/api_config.dart';
 import 'help_page.dart';
@@ -26,21 +27,46 @@ void main() async {
   runApp(MyApp(userManager: userManager));
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   final UserManager userManager;
 
   const MyApp({super.key, required this.userManager});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    // token 过期/缺失时：清空登录态并跳回登录页
+    ApiService.onUnauthorized = () {
+      widget.userManager.logout();
+      _navigatorKey.currentState
+          ?.pushNamedAndRemoveUntil('/login', (_) => false);
+    };
+  }
+
+  @override
+  void dispose() {
+    ApiService.onUnauthorized = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeManager()),
-        ChangeNotifierProvider.value(value: userManager),
+        ChangeNotifierProvider.value(value: widget.userManager),
       ],
       child: Consumer<ThemeManager>(
         builder: (context, themeManager, _) {
           return MaterialApp(
+            navigatorKey: _navigatorKey,
             title: '寻迹·室内导航',
             theme: ThemeData(
               brightness: Brightness.light,
@@ -62,7 +88,7 @@ class MyApp extends StatelessWidget {
             ),
             themeMode:
                 themeManager.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-            initialRoute: '/',
+            initialRoute: widget.userManager.isLoggedIn ? '/' : '/login',
             routes: {
               '/': (context) => const MainScreen(),
               '/login': (context) => const LoginPage(),

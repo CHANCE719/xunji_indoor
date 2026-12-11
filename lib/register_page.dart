@@ -25,7 +25,9 @@ class _RegisterPageState extends State<RegisterPage> {
     final success = await userManager.register(User(username: _usernameController.text.trim(), email: _emailController.text.trim()), _passwordController.text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(success ? '注册成功' : (userManager.lastError ?? '注册失败，请重试'))));
-    if (success) Navigator.popUntil(context, (route) => route.isFirst);
+    if (success) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+    }
   }
 
   @override

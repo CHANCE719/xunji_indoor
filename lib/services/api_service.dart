@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
@@ -22,6 +23,20 @@ class ApiService {
   static const Duration _timeout = Duration(seconds: 20);
   static const Duration _uploadTimeout = Duration(minutes: 15);
 
+  /// 登录后保存的 JWT，所有业务请求会带上 Authorization 头。
+  static String? _authToken;
+
+  /// 收到 401 时触发，由 App 入口设置为“登出并跳登录页”。
+  static VoidCallback? onUnauthorized;
+
+  static void setAuthToken(String? token) {
+    _authToken = token;
+  }
+
+  static Map<String, String> get _authHeaders => _authToken == null
+      ? const <String, String>{}
+      : <String, String>{'Authorization': 'Bearer $_authToken'};
+
   static String _messageFromBody(String body) {
     try {
       final decoded = json.decode(body);
@@ -41,6 +56,10 @@ class ApiService {
   }
 
   static void _ensureSuccess(http.Response response) {
+    if (response.statusCode == 401) {
+      // token 缺失或过期：通知 App 登出并跳登录页
+      onUnauthorized?.call();
+    }
     if (response.statusCode >= 200 && response.statusCode < 300) return;
     throw ApiException(
         '请求失败（HTTP ${response.statusCode}）：${_messageFromBody(utf8.decode(response.bodyBytes))}');
@@ -64,7 +83,7 @@ class ApiService {
       {Map<String, String>? query}) async {
     try {
       return await http
-          .get(ApiConfig.endpoint(path, query: query))
+          .get(ApiConfig.endpoint(path, query: query), headers: _authHeaders)
           .timeout(_timeout);
     } on TimeoutException {
       throw ApiException('请求超时，请检查服务器是否可访问');
@@ -80,7 +99,10 @@ class ApiService {
       return await http
           .post(
             ApiConfig.endpoint(path),
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            headers: {
+              ..._authHeaders,
+              'Content-Type': 'application/json; charset=utf-8',
+            },
             body: json.encode(body),
           )
           .timeout(_timeout);
@@ -98,7 +120,10 @@ class ApiService {
       return await http
           .put(
             ApiConfig.endpoint(path),
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            headers: {
+              ..._authHeaders,
+              'Content-Type': 'application/json; charset=utf-8',
+            },
             body: json.encode(body),
           )
           .timeout(_timeout);
@@ -112,7 +137,9 @@ class ApiService {
 
   static Future<http.Response> _delete(String path) async {
     try {
-      return await http.delete(ApiConfig.endpoint(path)).timeout(_timeout);
+      return await http
+          .delete(ApiConfig.endpoint(path), headers: _authHeaders)
+          .timeout(_timeout);
     } on TimeoutException {
       throw ApiException('请求超时，请检查服务器是否可访问');
     } catch (e) {
@@ -138,7 +165,8 @@ class ApiService {
 
   // ---------------- 用户 ----------------
 
-  static Future<User> register({
+  /// 返回原始响应体 `{token, user}`，由 UserManager 解析并存 token。
+  static Future<Map<String, dynamic>> register({
     required String username,
     required String email,
     required String password,
@@ -148,15 +176,17 @@ class ApiService {
       'email': email,
       'password': password,
     });
-    return User.fromJson(_decodeObject(response));
+    return _decodeObject(response);
   }
 
-  static Future<User> login(String email, String password) async {
+  /// 返回原始响应体 `{token, user}`。
+  static Future<Map<String, dynamic>> login(
+      String email, String password) async {
     final response = await _postJson('/api/auth/login', {
       'email': email,
       'password': password,
     });
-    return User.fromJson(_decodeObject(response));
+    return _decodeObject(response);
   }
 
   static Future<User> getUser(String id) async {
@@ -242,6 +272,7 @@ class ApiService {
       'POST',
       ApiConfig.endpoint('/api/floors/$floorId/reconstruct'),
     );
+    request.headers.addAll(_authHeaders);
     request.fields['markers'] = json.encode(markers);
     request.files.add(await http.MultipartFile.fromPath('video', videoPath));
     try {
@@ -266,6 +297,12 @@ class ApiService {
     return _decodeObject(response);
   }
 
+  static Future<Map<String, dynamic>> cancelJob(String jobId) async {
+    final response = await _postJson('/api/jobs/$jobId/cancel', {});
+    _ensureSuccess(response);
+    return _decodeObject(response);
+  }
+
   // ---------------- AI 助手 ----------------
 
   static Future<String> chatAssistant(
@@ -275,7 +312,10 @@ class ApiService {
       final response = await http
           .post(
             ApiConfig.endpoint('/api/assistant/chat'),
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            headers: {
+              ..._authHeaders,
+              'Content-Type': 'application/json; charset=utf-8',
+            },
             body: json.encode({'messages': messages}),
           )
           .timeout(const Duration(seconds: 70));
@@ -305,6 +345,7 @@ class ApiService {
         'POST',
         ApiConfig.endpoint('/api/localization/query'),
       );
+      request.headers.addAll(_authHeaders);
       request.fields['buildingId'] = buildingId;
       if (floorId != null && floorId.isNotEmpty) {
         request.fields['floorId'] = floorId;
@@ -341,5 +382,20 @@ class ApiService {
       'endNodeId': endNodeId,
     });
     return RouteResult.fromJson(_decodeObject(response));
+  }
+
+  // ---------------- 点云预览 ----------------
+
+  /// 获取降采样后的彩色点云，返回 `{floorId, pointCount, bounds, points}`，
+  /// points 中每项为 `[x, y, z, r, g, b]`（rgb 为 0~1 浮点数）。
+  static Future<Map<String, dynamic>> getPointCloudSample(
+    String floorId, {
+    int maxPoints = 30000,
+  }) async {
+    final response = await _get(
+      '/api/floors/$floorId/pointcloud/sample',
+      query: {'maxPoints': maxPoints.toString()},
+    );
+    return _decodeObject(response);
   }
 }
