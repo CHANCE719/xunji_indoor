@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'user_namespace.dart';
+
 /// 一条离线暂存：视频文件（已复制到应用持久目录）+ 采集标记。
 class StashItem {
   final String id;
@@ -81,9 +83,25 @@ class StashManager {
   factory StashManager() => _instance;
   StashManager._internal();
 
+  /// 按账号隔离的暂存索引 key。
+  Future<String> _namespacedKey() async {
+    final ns = await cacheNamespace();
+    return '${ns}_$_key';
+  }
+
   Future<List<StashItem>> items() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
+    final key = await _namespacedKey();
+    var raw = prefs.getString(key);
+    if (raw == null) {
+      // 旧版全局暂存数据迁移给当前账号（视频文件仍在应用目录）。
+      final legacy = prefs.getString(_key);
+      if (legacy != null) {
+        await prefs.setString(key, legacy);
+        await prefs.remove(_key);
+        raw = legacy;
+      }
+    }
     if (raw == null) return [];
     try {
       final decoded = json.decode(raw) as List<dynamic>;
@@ -99,8 +117,9 @@ class StashManager {
 
   Future<void> _saveAll(List<StashItem> items) async {
     final prefs = await SharedPreferences.getInstance();
+    final key = await _namespacedKey();
     await prefs.setString(
-        _key, json.encode(items.map((e) => e.toJson()).toList()));
+        key, json.encode(items.map((e) => e.toJson()).toList()));
   }
 
   /// 把视频复制到应用持久目录（相册/相机缓存可能被系统清理），并记录条目。
@@ -151,7 +170,8 @@ class StashManager {
       Map<String, String> floorIdMap) async {
     if (buildingIdMap.isEmpty && floorIdMap.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
+    final key = await _namespacedKey();
+    final raw = prefs.getString(key);
     if (raw == null) return;
     try {
       final decoded = (json.decode(raw) as List<dynamic>)

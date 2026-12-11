@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/building.dart';
 import 'api_service.dart';
 import 'stash_manager.dart';
+import 'user_namespace.dart';
 
 class SyncResult {
   final int synced; // 本次成功上传到云端的本地条目数
@@ -110,7 +111,19 @@ class LocalStore {
 
   Future<List<Map<String, dynamic>>> _readList(String key) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(key);
+    final ns = await cacheNamespace();
+    final nsKey = '${ns}_$key';
+    var raw = prefs.getString(nsKey);
+    if (raw == null) {
+      // 兼容旧版未按账号隔离的全局缓存：首次使用时迁移给当前账号，
+      // 避免升级前离线新建（待同步）的数据丢失。
+      final legacy = prefs.getString(key);
+      if (legacy != null) {
+        await prefs.setString(nsKey, legacy);
+        await prefs.remove(key);
+        raw = legacy;
+      }
+    }
     if (raw == null) return [];
     try {
       return (json.decode(raw) as List<dynamic>)
@@ -123,7 +136,8 @@ class LocalStore {
 
   Future<void> _writeList(String key, List<Map<String, dynamic>> list) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, json.encode(list));
+    final ns = await cacheNamespace();
+    await prefs.setString('${ns}_$key', json.encode(list));
   }
 
   // ---------------- 建筑 ----------------
@@ -205,12 +219,14 @@ class LocalStore {
 
   Future<void> saveGraphJson(String floorId, Map<String, dynamic> graph) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('$_graphPrefix$floorId', json.encode(graph));
+    final ns = await cacheNamespace();
+    await prefs.setString('${ns}_$_graphPrefix$floorId', json.encode(graph));
   }
 
   Future<Map<String, dynamic>?> graphJson(String floorId) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('$_graphPrefix$floorId');
+    final ns = await cacheNamespace();
+    final raw = prefs.getString('${ns}_$_graphPrefix$floorId');
     if (raw == null) return null;
     try {
       return Map<String, dynamic>.from(json.decode(raw) as Map);
@@ -226,13 +242,15 @@ class LocalStore {
   Future<void> saveBuildingGraphJson(
       String buildingId, Map<String, dynamic> graph) async {
     final prefs = await SharedPreferences.getInstance();
+    final ns = await cacheNamespace();
     await prefs.setString(
-        '$_buildingGraphPrefix$buildingId', json.encode(graph));
+        '${ns}_$_buildingGraphPrefix$buildingId', json.encode(graph));
   }
 
   Future<Map<String, dynamic>?> buildingGraphJson(String buildingId) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('$_buildingGraphPrefix$buildingId');
+    final ns = await cacheNamespace();
+    final raw = prefs.getString('${ns}_$_buildingGraphPrefix$buildingId');
     if (raw == null) return null;
     try {
       return Map<String, dynamic>.from(json.decode(raw) as Map);
