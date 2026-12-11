@@ -177,7 +177,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
               ),
               const SizedBox(height: 6),
               const Text(
-                '绿色/红色隆起块为区域/障碍物，蓝色隆起条带为通道；'
+                '浅蓝轮廓为该层扫描范围；绿色/红色隆起块为区域/障碍物，蓝色隆起条带为通道；'
                 '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串',
                 style: TextStyle(color: XunJiColors.subText, fontSize: 11),
               ),
@@ -256,6 +256,7 @@ class BuildingOverviewPainter extends CustomPainter {
     final levels = <int>{
       ...graph.nodes.map((n) => n.level),
       ...graph.regions.map((r) => r.level),
+      ...graph.floorFootprints.map((f) => f.level),
     }.toList()
       ..sort();
     return levels;
@@ -265,6 +266,7 @@ class BuildingOverviewPainter extends CustomPainter {
     final levelCount = <int>{
       ...graph.nodes.map((n) => n.level),
       ...graph.regions.map((r) => r.level),
+      ...graph.floorFootprints.map((f) => f.level),
     }.length;
     // 预留旋转与最大俯仰（1.6）的空间，内容在绘制时自动居中。
     final width = 2 * _cosA * _unit + _pad * 2 + 90;
@@ -301,6 +303,17 @@ class BuildingOverviewPainter extends CustomPainter {
         maxX = math.max(maxX, p.dx);
         minY = math.min(minY, p.dy);
         maxY = math.max(maxY, p.dy);
+      }
+    }
+    // 扫描范围轮廓顶点同样纳入。
+    for (final fp in graph.floorFootprints) {
+      for (final contour in fp.contours) {
+        for (final p in contour) {
+          minX = math.min(minX, p.dx);
+          maxX = math.max(maxX, p.dx);
+          minY = math.min(minY, p.dy);
+          maxY = math.max(maxY, p.dy);
+        }
       }
     }
     final spanX = (maxX - minX).abs() < 1e-6 ? 1.0 : maxX - minX;
@@ -348,6 +361,11 @@ class BuildingOverviewPainter extends CustomPainter {
       ...graph.nodes.map(project),
       ...graph.nodes.map((n) => project(n) + const Offset(0, -_pathH)),
       for (final r in graph.regions) ...projectRegion(r, lifted: true),
+      for (final fp in graph.floorFootprints)
+        for (final contour in fp.contours)
+          for (final p in contour)
+            projectUV((p.dx - minX) / spanX, (p.dy - minY) / spanY,
+                levelIndex[fp.level] ?? 0),
     ];
     var pMinX = double.infinity;
     var pMaxX = double.negativeInfinity;
@@ -394,7 +412,33 @@ class BuildingOverviewPainter extends CustomPainter {
           XunJiColors.ink, size: 12, bold: true);
     }
 
-    // 2) 区域（房间/障碍物）：画成隆起的多边形块（顶面 + 一圈侧壁），
+    // 2) 扫描范围轮廓：贴在地板上的浅蓝多边形，
+    // 表示该层实际扫描覆盖的形状（与平面画布的背景轮廓一致）。
+    for (final fp in graph.floorFootprints) {
+      final idx = levelIndex[fp.level];
+      if (idx == null) continue;
+      for (final contour in fp.contours) {
+        if (contour.length < 3) continue;
+        final points = [
+          for (final p in contour)
+            projectUV((p.dx - minX) / spanX, (p.dy - minY) / spanY, idx),
+        ];
+        final path = Path()..addPolygon(points, true);
+        canvas.drawPath(
+            path,
+            Paint()
+              ..style = PaintingStyle.fill
+              ..color = XunJiColors.blue.withOpacity(0.08));
+        canvas.drawPath(
+            path,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.2
+              ..color = XunJiColors.blue.withOpacity(0.55));
+      }
+    }
+
+    // 3) 区域（房间/障碍物）：画成隆起的多边形块（顶面 + 一圈侧壁），
     // 与平面图中的区域一致，只是在立体总览中抬高成块。
     for (final r in graph.regions) {
       if (r.points.length < 3) continue;

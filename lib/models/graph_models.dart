@@ -125,12 +125,16 @@ class FloorGraph {
   /// 采集时的相机轨迹（世界坐标）。
   final List<Offset> cameraPath;
 
+  /// 整栋楼立体总览时：各楼层的扫描范围轮廓（带楼层号）。
+  final List<FloorFootprint> floorFootprints;
+
   const FloorGraph({
     required this.nodes,
     required this.edges,
     this.regions = const [],
     this.footprint = const [],
     this.cameraPath = const [],
+    this.floorFootprints = const [],
   });
 
   static const empty = FloorGraph(nodes: [], edges: []);
@@ -152,6 +156,9 @@ class FloorGraph {
           .whereType<List<Offset>>()
           .toList(),
       cameraPath: _parsePoints(json['cameraPath'] as List<dynamic>?),
+      floorFootprints: (json['footprints'] as List<dynamic>? ?? [])
+          .map((e) => FloorFootprint.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -182,6 +189,31 @@ class FloorGraph {
       }
     }
     return points.length >= 3 ? points : null;
+  }
+}
+
+/// 某楼层的扫描范围轮廓（整栋楼立体总览用）。
+class FloorFootprint {
+  final String floorId;
+  final int level;
+  final List<List<Offset>> contours;
+
+  const FloorFootprint({
+    required this.floorId,
+    required this.level,
+    required this.contours,
+  });
+
+  factory FloorFootprint.fromJson(Map<String, dynamic> json) {
+    return FloorFootprint(
+      floorId: (json['floorId'] ?? '').toString(),
+      level: (json['level'] as num?)?.toInt() ?? 0,
+      contours: (json['contours'] as List<dynamic>? ?? [])
+          .whereType<List<dynamic>>()
+          .map(FloorGraph._parsePolygon)
+          .whereType<List<Offset>>()
+          .toList(),
+    );
   }
 }
 
