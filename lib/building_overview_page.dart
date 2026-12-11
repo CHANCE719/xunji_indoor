@@ -176,7 +176,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
               ),
               const SizedBox(height: 6),
               const Text(
-                '蓝色隆起框架为每层地板边界；'
+                '蓝色框架为每层地板边界，蓝色隆起条带为该层通道；'
                 '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串',
                 style: TextStyle(color: XunJiColors.subText, fontSize: 11),
               ),
@@ -246,7 +246,8 @@ class BuildingOverviewPainter extends CustomPainter {
   static const double _cosA = 0.8660254; // cos30°，等轴测投影
   static const double _sinA = 0.5; // sin30°
   static const double _layerGap = 96; // 层间垂直间距
-  static const double _wallH = 12; // 地板蓝色框架向上隆起的高度（屏幕像素）
+  static const double _pathHalfWidth = 5; // 隆起通道的半宽（屏幕像素）
+  static const double _pathH = 8; // 通道隆起高度（屏幕像素）
   static const double _pad = 56;
 
   List<int> get _levels {
@@ -308,19 +309,16 @@ class BuildingOverviewPainter extends CustomPainter {
       return projectUV(u, v, levelIndex[n.level] ?? 0);
     }
 
-    // 计算内容包围盒并居中（含隆起的框架顶边），保证任意旋转角度都不出画布。
+    // 计算内容包围盒并居中（含通道隆起顶面），保证任意旋转角度都不出画布。
     final projected = <Offset>[
-      for (final level in levels)
-        for (final corner in [
-          projectUV(0, 0, levelIndex[level]!),
-          projectUV(1, 0, levelIndex[level]!),
-          projectUV(1, 1, levelIndex[level]!),
-          projectUV(0, 1, levelIndex[level]!),
-        ]) ...[
-          corner,
-          corner + const Offset(0, -_wallH),
-        ],
+      for (final level in levels) ...[
+        projectUV(0, 0, levelIndex[level]!),
+        projectUV(1, 0, levelIndex[level]!),
+        projectUV(1, 1, levelIndex[level]!),
+        projectUV(0, 1, levelIndex[level]!),
+      ],
       ...graph.nodes.map(project),
+      ...graph.nodes.map((n) => project(n) + const Offset(0, -_pathH)),
     ];
     var pMinX = double.infinity;
     var pMaxX = double.negativeInfinity;
@@ -342,9 +340,7 @@ class BuildingOverviewPainter extends CustomPainter {
     canvas.translate(-size.width / 2, -size.height / 2);
     canvas.translate(dx, dy);
 
-    // 1) 各层地板：低层先画，高层后画（index 越大越靠上）。
-    // 每层画成"浅托盘"：平面视图的蓝色框架向上隆起 _wallH，
-    // 带一圈侧壁，多层叠放时层次清楚、不易产生视觉误判。
+    // 1) 各层地板：白色半透明面 + 平面视图蓝色框架（低层先画，高层后画）。
     for (final level in levels) {
       final idx = levelIndex[level]!;
       final corners = [
@@ -353,58 +349,30 @@ class BuildingOverviewPainter extends CustomPainter {
         projectUV(1, 1, idx),
         projectUV(0, 1, idx),
       ];
-      final rim = [for (final c in corners) c + const Offset(0, -_wallH)];
-
-      // 侧壁：地板底边与隆起框架顶边之间的四个侧面。
-      for (var i = 0; i < 4; i++) {
-        final j = (i + 1) % 4;
-        final wall = Path()
-          ..addPolygon([corners[i], corners[j], rim[j], rim[i]], true);
-        canvas.drawPath(
-            wall,
-            Paint()
-              ..style = PaintingStyle.fill
-              ..color = XunJiColors.blue.withOpacity(0.14));
-      }
-
-      // 地板面（白色半透明）。
-      final floorPath = Path()..addPolygon(corners, true);
+      final path = Path()..addPolygon(corners, true);
       canvas.drawPath(
-          floorPath,
+          path,
           Paint()
             ..style = PaintingStyle.fill
             ..color = Colors.white.withOpacity(0.66));
-
-      // 隆起的蓝色框架顶边（亮蓝描边，是每层最醒目的轮廓）。
-      final rimPath = Path()..addPolygon(rim, true);
       canvas.drawPath(
-          rimPath,
+          path,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = XunJiColors.blue.withOpacity(0.85));
-      // 地板底边浅蓝描边。
-      canvas.drawPath(
-          floorPath,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1
-            ..color = XunJiColors.blue.withOpacity(0.30));
-      _text(canvas, '$level层', rim[3] + const Offset(-44, -12),
+            ..strokeWidth = 1.5
+            ..color = XunJiColors.blue.withOpacity(0.5));
+      _text(canvas, '$level层', corners[3] + const Offset(-44, -14),
           XunJiColors.ink, size: 12, bold: true);
     }
 
-    // 2) 层内通道边。
-    final edgePaint = Paint()
-      ..color = XunJiColors.blue.withOpacity(0.4)
-      ..strokeWidth = 1.2
-      ..style = PaintingStyle.stroke;
+    // 2) 层内通道：画成隆起的立体条带（亮蓝顶面 + 深蓝侧面），
+    // 而不是贴在地板上的细线，多层叠放时也能看清每条走道。
     for (final e in graph.edges) {
       if (e.kind == 'stairs') continue;
       final a = nodeById[e.fromNodeId];
       final b = nodeById[e.toNodeId];
       if (a == null || b == null || a.level != b.level) continue;
-      canvas.drawLine(project(a), project(b), edgePaint);
+      _raisedPath(canvas, project(a), project(b));
     }
 
     // 3) 节点：楼梯紫色大点并标注名称，门橙色，其余蓝色。
@@ -448,6 +416,38 @@ class BuildingOverviewPainter extends CustomPainter {
     }
 
     canvas.restore();
+  }
+
+  /// 把一条通道画成隆起的矮梁：底面在地板上，顶面抬高 _pathH，
+  /// 两侧面用较暗的蓝色营造厚度，顶面用亮蓝色标识可走通的走道。
+  void _raisedPath(Canvas canvas, Offset pa, Offset pb) {
+    final dir = pb - pa;
+    final len = dir.distance;
+    if (len < 0.5) return;
+    final n = Offset(-dir.dy / len, dir.dx / len) * _pathHalfWidth;
+    const lift = Offset(0, -_pathH);
+    final a1 = pa + n;
+    final a2 = pa - n;
+    final b1 = pb + n;
+    final b2 = pb - n;
+
+    // 两个长侧面（较暗，营造厚度）。
+    for (final side in [
+      [a1, b1, b1 + lift, a1 + lift],
+      [a2, b2, b2 + lift, a2 + lift],
+    ]) {
+      canvas.drawPath(
+          Path()..addPolygon(side, true),
+          Paint()
+            ..style = PaintingStyle.fill
+            ..color = XunJiColors.blue.withOpacity(0.45));
+    }
+    // 顶面（亮蓝，通道最醒目的部分）。
+    canvas.drawPath(
+        Path()..addPolygon([a1 + lift, b1 + lift, b2 + lift, a2 + lift], true),
+        Paint()
+          ..style = PaintingStyle.fill
+          ..color = XunJiColors.blue.withOpacity(0.9));
   }
 
   void _text(Canvas canvas, String text, Offset at, Color color,
