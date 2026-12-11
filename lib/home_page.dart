@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'config/api_config.dart';
 import 'models/building.dart';
 import 'services/api_service.dart';
+import 'services/local_store.dart';
 import 'user_manager.dart';
 import 'xunji_visual_system.dart';
 
@@ -33,6 +34,8 @@ class _HomePageState extends State<HomePage> {
   bool _buildingsLoading = true;
   String? _buildingsError;
   List<Building> _buildings = [];
+  bool _offline = false;
+  bool _syncing = false;
 
   String? _lastUserId;
 
@@ -83,19 +86,41 @@ class _HomePageState extends State<HomePage> {
     try {
       final userId =
           Provider.of<UserManager>(context, listen: false).currentUser?.id;
-      final buildings = await ApiService.getBuildings(userId: userId);
+      final server = await ApiService.getBuildings(userId: userId);
+      final buildings = await LocalStore().mergeServerBuildings(server);
       if (!mounted) return;
       setState(() {
         _buildings = buildings;
         _buildingsLoading = false;
+        _offline = false;
       });
     } catch (e) {
+      // 离线：地图库展示本地缓存。
+      final cached = await LocalStore().cachedBuildings();
       if (!mounted) return;
       setState(() {
-        _buildingsError = e.toString();
+        _buildings = cached;
         _buildingsLoading = false;
+        _offline = true;
+        _buildingsError = cached.isEmpty ? e.toString() : null;
       });
     }
+  }
+
+  /// 云端同步：把离线新建的建筑/楼层推送到服务器，再刷新本地缓存。
+  Future<void> _syncNow() async {
+    setState(() => _syncing = true);
+    final result = await LocalStore().syncPending();
+    await _refreshAll();
+    if (!mounted) return;
+    setState(() => _syncing = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.error == null
+            ? '云端同步完成：上传 ${result.synced} 项本地数据'
+            : '同步中断（已上传 ${result.synced} 项，剩 ${result.remaining} 项待同步）：${result.error}'),
+      ),
+    );
   }
 
   Future<void> _refreshAll() async {
@@ -197,6 +222,11 @@ class _HomePageState extends State<HomePage> {
                 trailing: '刷新',
                 onTrailing: _loadBuildings,
               ),
+              if (_offline) ...[
+                const SizedBox(height: 8),
+                const Text('离线模式：地图库来自本地缓存，新建内容待云端同步',
+                    style: TextStyle(color: XunJiColors.coral, fontSize: 12)),
+              ],
               const SizedBox(height: 14),
               _buildBuildings(),
               const SizedBox(height: 24),
@@ -306,6 +336,15 @@ class _HomePageState extends State<HomePage> {
                       color: XunJiColors.subText, fontSize: 12)),
             ],
           ],
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _syncing ? null : _syncNow,
+              icon: const Icon(Icons.cloud_sync_rounded, size: 18),
+              label: Text(_syncing ? '同步中...' : '云端同步'),
+            ),
+          ),
         ],
       ),
     );
@@ -414,6 +453,19 @@ class _HomePageState extends State<HomePage> {
                       Text('${building.floorCount} 个楼层',
                           style: const TextStyle(
                               color: XunJiColors.subText, fontSize: 13)),
+                      if (building.pending)
+                        Container(
+                          margin: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: XunJiColors.coral.withOpacity(.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Text('待同步',
+                              style: TextStyle(
+                                  color: XunJiColors.coral, fontSize: 10)),
+                        ),
                     ],
                   ),
                 ),

@@ -23,6 +23,13 @@ class ApiService {
   static const Duration _timeout = Duration(seconds: 20);
   static const Duration _uploadTimeout = Duration(minutes: 15);
 
+  /// 是否为离线/网络类错误（区别于服务器返回的 HTTP 业务错误）。
+  static bool isOfflineError(Object error) {
+    return error is ApiException &&
+        !error.message.startsWith('请求失败（HTTP') &&
+        !error.message.startsWith('服务器返回格式');
+  }
+
   /// 登录后保存的 JWT，所有业务请求会带上 Authorization 头。
   static String? _authToken;
 
@@ -262,6 +269,12 @@ class ApiService {
   static Future<FloorGraph> getGraph(String floorId) async {
     final response = await _get('/api/floors/$floorId/graph');
     return FloorGraph.fromJson(_decodeObject(response));
+  }
+
+  /// 同 getGraph，但返回原始 JSON，便于写入本地离线缓存。
+  static Future<Map<String, dynamic>> getGraphJson(String floorId) async {
+    final response = await _get('/api/floors/$floorId/graph');
+    return _decodeObject(response);
   }
 
   static Future<void> saveGraph(

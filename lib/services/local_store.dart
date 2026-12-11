@@ -1,0 +1,198 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/building.dart';
+import 'api_service.dart';
+import 'stash_manager.dart';
+
+class SyncResult {
+  final int synced; // 本次成功上传到云端的本地条目数
+  final int remaining; // 仍待同步的条目数
+  final String? error; // 同步中断原因（通常为仍然离线）
+
+  const SyncResult(this.synced, this.remaining, this.error);
+}
+
+/// 本地镜像存储：建筑/楼层/路网缓存 + 离线新建（待同步）队列。
+///
+/// 数据全部同时保存在本地：联网拉取成功时刷新缓存；
+/// 离线新建的建筑/楼层以 local_ 开头的 id 标记为 pending，
+/// 「云端同步」时推送到服务器并替换为真实 id（含暂存视频里的引用）。
+class LocalStore {
+  static const String _buildingsKey = 'offline_buildings';
+  static const String _floorsKey = 'offline_floors';
+  static const String _graphPrefix = 'offline_graph_';
+
+  static final LocalStore _instance = LocalStore._internal();
+  factory LocalStore() => _instance;
+  LocalStore._internal();
+
+  // ---------------- 基础读写 ----------------
+
+  Future<List<Map<String, dynamic>>> _readList(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(key);
+    if (raw == null) return [];
+    try {
+      return (json.decode(raw) as List<dynamic>)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _writeList(String key, List<Map<String, dynamic>> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, json.encode(list));
+  }
+
+  // ---------------- 建筑 ----------------
+
+  /// 联网拉取成功后合并：服务器数据 + 本地待同步建筑。
+  Future<List<Building>> mergeServerBuildings(List<Building> server) async {
+    final local = await _readList(_buildingsKey);
+    final pending = local.where((e) => e['pending'] == true).toList();
+    final list = [
+      ...server.map((b) => b.toJson()..['pending'] = false),
+      ...pending,
+    ];
+    await _writeList(_buildingsKey, list);
+    return list.map(Building.fromJson).toList();
+  }
+
+  Future<List<Building>> cachedBuildings() async {
+    return (await _readList(_buildingsKey)).map(Building.fromJson).toList();
+  }
+
+  Future<Building> addLocalBuilding(String name) async {
+    final local = await _readList(_buildingsKey);
+    final item = {
+      'id': 'local_b_${DateTime.now().millisecondsSinceEpoch}',
+      'name': name,
+      'createdAt': DateTime.now().toIso8601String(),
+      'floorCount': 0,
+      'pending': true,
+    };
+    local.insert(0, item);
+    await _writeList(_buildingsKey, local);
+    return Building.fromJson(item);
+  }
+
+  // ---------------- 楼层 ----------------
+
+  Future<List<FloorInfo>> mergeServerFloors(
+      String buildingId, List<FloorInfo> server) async {
+    final all = await _readList(_floorsKey);
+    all.removeWhere(
+        (e) => e['buildingId'] == buildingId && e['pending'] != true);
+    all.addAll(server.map((f) => f.toJson()..['pending'] = false));
+    await _writeList(_floorsKey, all);
+    final result = all
+        .where((e) => e['buildingId'] == buildingId)
+        .map(FloorInfo.fromJson)
+        .toList()
+      ..sort((a, b) => a.level.compareTo(b.level));
+    return result;
+  }
+
+  Future<List<FloorInfo>> cachedFloors(String buildingId) async {
+    final result = (await _readList(_floorsKey))
+        .where((e) => e['buildingId'] == buildingId)
+        .map(FloorInfo.fromJson)
+        .toList()
+      ..sort((a, b) => a.level.compareTo(b.level));
+    return result;
+  }
+
+  Future<FloorInfo> addLocalFloor(
+      String buildingId, int level, String name) async {
+    final all = await _readList(_floorsKey);
+    final item = {
+      'id': 'local_f_${DateTime.now().millisecondsSinceEpoch}',
+      'buildingId': buildingId,
+      'level': level,
+      'name': name,
+      'status': 'empty',
+      'nodeCount': 0,
+      'pending': true,
+    };
+    all.add(item);
+    await _writeList(_floorsKey, all);
+    return FloorInfo.fromJson(item);
+  }
+
+  // ---------------- 路网缓存 ----------------
+
+  Future<void> saveGraphJson(String floorId, Map<String, dynamic> graph) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('$_graphPrefix$floorId', json.encode(graph));
+  }
+
+  Future<Map<String, dynamic>?> graphJson(String floorId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_graphPrefix$floorId');
+    if (raw == null) return null;
+    try {
+      return Map<String, dynamic>.from(json.decode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ---------------- 云端同步 ----------------
+
+  Future<int> pendingCount() async {
+    final buildings = await _readList(_buildingsKey);
+    final floors = await _readList(_floorsKey);
+    return buildings.where((e) => e['pending'] == true).length +
+        floors.where((e) => e['pending'] == true).length;
+  }
+
+  /// 把本地待同步的建筑/楼层推送到云端，并替换所有本地引用
+  /// （楼层所属建筑、暂存视频里的建筑/楼层 id）。
+  /// 每成功一条立即落盘，避免中途断网导致重复创建。
+  Future<SyncResult> syncPending() async {
+    var synced = 0;
+    try {
+      // 1) 先同步建筑（楼层依赖建筑的真实 id）。
+      final buildings = await _readList(_buildingsKey);
+      for (final b in buildings.where((e) => e['pending'] == true).toList()) {
+        final created = await ApiService.createBuilding(b['name'].toString());
+        final oldId = b['id'].toString();
+        b['id'] = created.id;
+        b['pending'] = false;
+        await _writeList(_buildingsKey, buildings);
+        // 更新楼层与暂存视频里的建筑引用。
+        final floors = await _readList(_floorsKey);
+        for (final f in floors) {
+          if (f['buildingId'] == oldId) f['buildingId'] = created.id;
+        }
+        await _writeList(_floorsKey, floors);
+        await StashManager().remapIds({oldId: created.id}, const {});
+        synced++;
+      }
+
+      // 2) 再同步楼层。
+      final floors = await _readList(_floorsKey);
+      for (final f in floors.where((e) => e['pending'] == true).toList()) {
+        final created = await ApiService.createFloor(
+          f['buildingId'].toString(),
+          (f['level'] as num).toInt(),
+          f['name'].toString(),
+        );
+        final oldId = f['id'].toString();
+        f['id'] = created.id;
+        f['pending'] = false;
+        await _writeList(_floorsKey, floors);
+        await StashManager().remapIds(const {}, {oldId: created.id});
+        synced++;
+      }
+      return SyncResult(synced, 0, null);
+    } catch (e) {
+      final remaining = await pendingCount();
+      return SyncResult(synced, remaining, e.toString());
+    }
+  }
+}

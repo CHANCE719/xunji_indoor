@@ -114,6 +114,14 @@ class _StashPageState extends State<StashPage> {
                 ],
               ),
               const SizedBox(height: 6),
+              if (item.buildingName != null || item.floorName != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    '${item.buildingName ?? ''} ${item.floorName ?? ''}',
+                    style: const TextStyle(color: XunJiColors.blue, fontSize: 11),
+                  ),
+                ),
               Text(
                 '$timeText · 标记 ${item.markers.length} 个'
                 '${item.durationSeconds > 0 ? ' · ${item.durationSeconds.toStringAsFixed(0)} 秒' : ''}'

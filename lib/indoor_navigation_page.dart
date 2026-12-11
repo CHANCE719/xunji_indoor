@@ -9,6 +9,7 @@ import 'models/graph_models.dart';
 import 'models/localization_result.dart';
 import 'services/api_service.dart';
 import 'services/history_manager.dart';
+import 'services/local_store.dart';
 import 'widgets/route_canvas.dart';
 import 'xunji_visual_system.dart';
 
@@ -94,52 +95,63 @@ class NavigationPageState extends State<NavigationPage> {
       _buildingsError = null;
     });
     try {
-      final buildings = await ApiService.getBuildings();
+      final server = await ApiService.getBuildings();
+      final buildings = await LocalStore().mergeServerBuildings(server);
       if (!mounted) return;
-      final firstLoad = _selectedBuilding == null;
-      Building? target;
-      if (firstLoad && widget.initialBuildingId != null) {
-        for (final building in buildings) {
-          if (building.id == widget.initialBuildingId) {
-            target = building;
-            break;
-          }
-        }
-      }
-      if (target == null) {
-        for (final building in buildings) {
-          if (building.id == _selectedBuilding?.id) {
-            target = building;
-            break;
-          }
-        }
-      }
-      target ??= buildings.isEmpty ? null : buildings.first;
-      setState(() {
-        _buildings = buildings;
-        _buildingsLoading = false;
-      });
-      if (target == null) {
+      await _applyBuildings(buildings);
+    } catch (e) {
+      // 离线：使用本地缓存的建筑列表。
+      final cached = await LocalStore().cachedBuildings();
+      if (!mounted) return;
+      if (cached.isEmpty) {
         setState(() {
-          _selectedBuilding = null;
-          _floors = [];
-          _selectedFloor = null;
-          _graph = FloorGraph.empty;
-          _route = null;
-          _localization = null;
+          _buildingsError = e.toString();
+          _buildingsLoading = false;
         });
       } else {
-        await _selectBuilding(
-          target,
-          floorId: firstLoad ? widget.initialFloorId : null,
-        );
+        await _applyBuildings(cached);
       }
-    } catch (e) {
-      if (!mounted) return;
+    }
+  }
+
+  Future<void> _applyBuildings(List<Building> buildings) async {
+    final firstLoad = _selectedBuilding == null;
+    Building? target;
+    if (firstLoad && widget.initialBuildingId != null) {
+      for (final building in buildings) {
+        if (building.id == widget.initialBuildingId) {
+          target = building;
+          break;
+        }
+      }
+    }
+    if (target == null) {
+      for (final building in buildings) {
+        if (building.id == _selectedBuilding?.id) {
+          target = building;
+          break;
+        }
+      }
+    }
+    target ??= buildings.isEmpty ? null : buildings.first;
+    setState(() {
+      _buildings = buildings;
+      _buildingsLoading = false;
+    });
+    if (target == null) {
       setState(() {
-        _buildingsError = e.toString();
-        _buildingsLoading = false;
+        _selectedBuilding = null;
+        _floors = [];
+        _selectedFloor = null;
+        _graph = FloorGraph.empty;
+        _route = null;
+        _localization = null;
       });
+    } else {
+      await _selectBuilding(
+        target,
+        floorId: firstLoad ? widget.initialFloorId : null,
+      );
     }
   }
 
@@ -164,33 +176,39 @@ class NavigationPageState extends State<NavigationPage> {
       _floorsLoading = true;
       _floorsError = null;
     });
+    List<FloorInfo> floors;
     try {
-      final floors = await ApiService.getFloors(buildingId);
-      if (!mounted) return;
-      setState(() {
-        _floors = floors;
-        _floorsLoading = false;
-      });
-      await _loadAllGraphs();
-      if (!mounted) return;
-      FloorInfo? target = floors.isEmpty ? null : floors.first;
-      if (floorId != null) {
-        for (final floor in floors) {
-          if (floor.id == floorId) {
-            target = floor;
-            break;
-          }
+      final server = await ApiService.getFloors(buildingId);
+      floors = await LocalStore().mergeServerFloors(buildingId, server);
+    } catch (e) {
+      floors = await LocalStore().cachedFloors(buildingId);
+      if (floors.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _floorsError = e.toString();
+          _floorsLoading = false;
+        });
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _floors = floors;
+      _floorsLoading = false;
+    });
+    await _loadAllGraphs();
+    if (!mounted) return;
+    FloorInfo? target = floors.isEmpty ? null : floors.first;
+    if (floorId != null) {
+      for (final floor in floors) {
+        if (floor.id == floorId) {
+          target = floor;
+          break;
         }
       }
-      if (target != null) {
-        await _selectFloor(target);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _floorsError = e.toString();
-        _floorsLoading = false;
-      });
+    }
+    if (target != null) {
+      await _selectFloor(target);
     }
   }
 
@@ -205,11 +223,19 @@ class NavigationPageState extends State<NavigationPage> {
     Object? lastErr;
     for (final floor in _floors) {
       try {
-        graphs[floor.id] = await ApiService.getGraph(floor.id);
+        final raw = await ApiService.getGraphJson(floor.id);
+        await LocalStore().saveGraphJson(floor.id, raw);
+        graphs[floor.id] = FloorGraph.fromJson(raw);
         anyOk = true;
       } catch (e) {
-        graphs[floor.id] = FloorGraph.empty;
-        lastErr = e;
+        // 离线：回退到本地缓存的路网，可查看但不能计算路线。
+        final cached = await LocalStore().graphJson(floor.id);
+        if (cached != null) {
+          graphs[floor.id] = FloorGraph.fromJson(cached);
+        } else {
+          graphs[floor.id] = FloorGraph.empty;
+          lastErr = e;
+        }
       }
     }
     if (!mounted) return;
@@ -221,7 +247,9 @@ class NavigationPageState extends State<NavigationPage> {
       _graph =
           sel != null ? (graphs[sel] ?? FloorGraph.empty) : FloorGraph.empty;
       _graphLoading = false;
-      if (_floors.isNotEmpty && !anyOk) {
+      if (_floors.isNotEmpty &&
+          !anyOk &&
+          graphs.values.every((g) => g.nodes.isEmpty)) {
         _graphError = lastErr?.toString() ?? '路网加载失败';
       }
     });
@@ -359,7 +387,9 @@ class NavigationPageState extends State<NavigationPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _routeError = e.toString();
+        _routeError = ApiService.isOfflineError(e)
+            ? '导航需要联网：当前离线，无法计算路线。路网可离线查看，连接服务器后再导航'
+            : e.toString();
         _routeLoading = false;
       });
     }

@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'models/building.dart';
 import 'services/api_service.dart';
 import 'services/history_manager.dart';
+import 'services/local_store.dart';
 import 'services/stash_manager.dart';
 import 'stash_page.dart';
 import 'user_manager.dart';
@@ -48,6 +49,7 @@ class _CapturePageState extends State<CapturePage> {
   bool _buildingsLoading = true;
   String? _buildingsError;
   String? _buildingId;
+  bool _offline = false;
 
   List<FloorInfo> _floors = [];
   bool _floorsLoading = false;
@@ -377,11 +379,13 @@ class _CapturePageState extends State<CapturePage> {
     try {
       final userId =
           Provider.of<UserManager>(context, listen: false).currentUser?.id;
-      final buildings = await ApiService.getBuildings(userId: userId);
+      final server = await ApiService.getBuildings(userId: userId);
+      final buildings = await LocalStore().mergeServerBuildings(server);
       if (!mounted) return;
       setState(() {
         _buildings = buildings;
         _buildingsLoading = false;
+        _offline = false;
         _buildingId = buildings.any((e) => e.id == _buildingId)
             ? _buildingId
             : (buildings.isEmpty ? null : buildings.first.id);
@@ -395,11 +399,21 @@ class _CapturePageState extends State<CapturePage> {
         });
       }
     } catch (e) {
+      // 离线：改用本地缓存的建筑列表，仍可新建与录制。
+      final cached = await LocalStore().cachedBuildings();
       if (!mounted) return;
       setState(() {
-        _buildingsError = e.toString();
+        _buildings = cached;
         _buildingsLoading = false;
+        _offline = true;
+        _buildingsError = cached.isEmpty ? e.toString() : null;
+        _buildingId = cached.any((e) => e.id == _buildingId)
+            ? _buildingId
+            : (cached.isEmpty ? null : cached.first.id);
       });
+      if (_buildingId != null) {
+        await _loadFloors(_buildingId!);
+      }
     }
   }
 
@@ -409,7 +423,8 @@ class _CapturePageState extends State<CapturePage> {
       _floorsError = null;
     });
     try {
-      final floors = await ApiService.getFloors(buildingId);
+      final server = await ApiService.getFloors(buildingId);
+      final floors = await LocalStore().mergeServerFloors(buildingId, server);
       if (!mounted) return;
       setState(() {
         _floors = floors;
@@ -419,10 +434,15 @@ class _CapturePageState extends State<CapturePage> {
             : (floors.isEmpty ? null : floors.first.id);
       });
     } catch (e) {
+      final cached = await LocalStore().cachedFloors(buildingId);
       if (!mounted) return;
       setState(() {
-        _floorsError = e.toString();
+        _floors = cached;
         _floorsLoading = false;
+        _floorsError = cached.isEmpty ? e.toString() : null;
+        _floorId = cached.any((e) => e.id == _floorId)
+            ? _floorId
+            : (cached.isEmpty ? null : cached.first.id);
       });
     }
   }
@@ -459,7 +479,17 @@ class _CapturePageState extends State<CapturePage> {
       await _loadFloors(building.id);
       _showSnack('建筑已创建');
     } catch (e) {
-      _showSnack('创建建筑失败：$e');
+      if (ApiService.isOfflineError(e)) {
+        // 离线：先存本地（待同步），云端同步时自动上传。
+        final local = await LocalStore().addLocalBuilding(name);
+        await _loadBuildings();
+        if (!mounted) return;
+        setState(() => _buildingId = local.id);
+        await _loadFloors(local.id);
+        _showSnack('当前离线：建筑已存本地，联网后在首页点「云端同步」上传');
+      } else {
+        _showSnack('创建建筑失败：$e');
+      }
     }
   }
 
@@ -518,7 +548,15 @@ class _CapturePageState extends State<CapturePage> {
       setState(() => _floorId = floor.id);
       _showSnack('楼层已创建');
     } catch (e) {
-      _showSnack('创建楼层失败：$e');
+      if (ApiService.isOfflineError(e)) {
+        final local = await LocalStore().addLocalFloor(buildingId, level, name);
+        await _loadFloors(buildingId);
+        if (!mounted) return;
+        setState(() => _floorId = local.id);
+        _showSnack('当前离线：楼层已存本地，联网后在首页点「云端同步」上传');
+      } else {
+        _showSnack('创建楼层失败：$e');
+      }
     }
   }
 
@@ -537,12 +575,30 @@ class _CapturePageState extends State<CapturePage> {
       label: '名称',
     );
     if (name == null || name.isEmpty) return;
+    String? buildingName;
+    for (final b in _buildings) {
+      if (b.id == _buildingId) {
+        buildingName = b.name;
+        break;
+      }
+    }
+    String? floorName;
+    for (final f in _floors) {
+      if (f.id == _floorId) {
+        floorName = '${f.level}层·${f.name}';
+        break;
+      }
+    }
     try {
       await StashManager().add(
         name: name,
         sourceVideoPath: videoPath,
         markers: _markers,
         durationSeconds: _elapsed.inMilliseconds / 1000.0,
+        buildingId: _buildingId,
+        floorId: _floorId,
+        buildingName: buildingName,
+        floorName: floorName,
       );
       _showSnack('已存入暂存库，联网后点「暂存库」载入上传');
     } catch (e) {
@@ -576,6 +632,20 @@ class _CapturePageState extends State<CapturePage> {
       _uploadError = null;
       _elapsed = Duration(milliseconds: (item.durationSeconds * 1000).round());
     });
+    // 暂存时若关联了建筑/楼层，自动选中（待同步的本地建筑也能选中，
+    // 上传时会提示先做云端同步）。
+    final stashBuildingId = item.buildingId;
+    if (stashBuildingId != null &&
+        _buildings.any((b) => b.id == stashBuildingId)) {
+      setState(() => _buildingId = stashBuildingId);
+      await _loadFloors(stashBuildingId);
+      if (!mounted) return;
+      final stashFloorId = item.floorId;
+      if (stashFloorId != null &&
+          _floors.any((f) => f.id == stashFloorId)) {
+        setState(() => _floorId = stashFloorId);
+      }
+    }
     _showSnack('已载入「${item.name}」，请选择建筑与楼层后点击「上传并重建路网」');
   }
 
@@ -584,6 +654,10 @@ class _CapturePageState extends State<CapturePage> {
     final videoPath = _videoPath;
     if (floorId == null) {
       _showSnack('请先选择楼层');
+      return;
+    }
+    if (floorId.startsWith('local_')) {
+      _showSnack('该楼层还未同步到服务器，请联网后在首页点「云端同步」');
       return;
     }
     if (videoPath == null) {
@@ -628,7 +702,9 @@ class _CapturePageState extends State<CapturePage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _uploadError = e.toString();
+        _uploadError = ApiService.isOfflineError(e)
+            ? '当前离线，无法上传建图。可点「存入暂存库」保存视频与标记，联网后再上传'
+            : e.toString();
         _uploading = false;
       });
     }
@@ -804,6 +880,15 @@ class _CapturePageState extends State<CapturePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_offline)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                '离线模式：显示本地数据；新建建筑/楼层与录制都可用，'
+                '内容将在「云端同步」后上传；上传建图需联网',
+                style: TextStyle(color: XunJiColors.coral, fontSize: 11),
+              ),
+            ),
           Row(
             children: [
               const Icon(Icons.apartment_rounded, color: XunJiColors.blue),

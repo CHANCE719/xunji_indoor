@@ -13,6 +13,12 @@ class StashItem {
   final int createdAtMs;
   final double durationSeconds;
 
+  /// 采集时选择的建筑/楼层（可能是 local_ 待同步 id，云端同步后自动替换）。
+  final String? buildingId;
+  final String? floorId;
+  final String? buildingName;
+  final String? floorName;
+
   const StashItem({
     required this.id,
     required this.name,
@@ -20,6 +26,10 @@ class StashItem {
     required this.markers,
     required this.createdAtMs,
     required this.durationSeconds,
+    this.buildingId,
+    this.floorId,
+    this.buildingName,
+    this.floorName,
   });
 
   factory StashItem.fromJson(Map<String, dynamic> json) {
@@ -32,6 +42,10 @@ class StashItem {
           .toList(),
       createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
       durationSeconds: (json['durationSeconds'] as num?)?.toDouble() ?? 0,
+      buildingId: json['buildingId']?.toString(),
+      floorId: json['floorId']?.toString(),
+      buildingName: json['buildingName']?.toString(),
+      floorName: json['floorName']?.toString(),
     );
   }
 
@@ -42,6 +56,10 @@ class StashItem {
         'markers': markers,
         'createdAtMs': createdAtMs,
         'durationSeconds': durationSeconds,
+        'buildingId': buildingId,
+        'floorId': floorId,
+        'buildingName': buildingName,
+        'floorName': floorName,
       };
 
   bool get videoExists => File(videoPath).existsSync();
@@ -91,6 +109,10 @@ class StashManager {
     required String sourceVideoPath,
     required List<Map<String, dynamic>> markers,
     required double durationSeconds,
+    String? buildingId,
+    String? floorId,
+    String? buildingName,
+    String? floorName,
   }) async {
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     final docs = await getApplicationDocumentsDirectory();
@@ -113,11 +135,47 @@ class StashManager {
           .toList(growable: false),
       createdAtMs: int.parse(id),
       durationSeconds: durationSeconds,
+      buildingId: buildingId,
+      floorId: floorId,
+      buildingName: buildingName,
+      floorName: floorName,
     );
     final all = await items();
     all.insert(0, item);
     await _saveAll(all);
     return item;
+  }
+
+  /// 云端同步后，把暂存条目里的 local_ 建筑/楼层 id 替换为服务器真实 id。
+  Future<void> remapIds(Map<String, String> buildingIdMap,
+      Map<String, String> floorIdMap) async {
+    if (buildingIdMap.isEmpty && floorIdMap.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_key);
+    if (raw == null) return;
+    try {
+      final decoded = (json.decode(raw) as List<dynamic>)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      var changed = false;
+      for (final m in decoded) {
+        final b = m['buildingId']?.toString();
+        if (b != null && buildingIdMap.containsKey(b)) {
+          m['buildingId'] = buildingIdMap[b];
+          changed = true;
+        }
+        final f = m['floorId']?.toString();
+        if (f != null && floorIdMap.containsKey(f)) {
+          m['floorId'] = floorIdMap[f];
+          changed = true;
+        }
+      }
+      if (changed) {
+        await prefs.setString(_key, json.encode(decoded));
+      }
+    } catch (_) {
+      // 映射失败不影响主同步流程
+    }
   }
 
   /// 删除条目并清理视频文件。
