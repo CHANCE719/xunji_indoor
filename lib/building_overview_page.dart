@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'models/graph_models.dart';
 import 'services/api_service.dart';
+import 'services/local_store.dart';
 import 'xunji_visual_system.dart';
 
 /// 楼层立体总览：把各楼层路网按等轴测投影上下叠放，
@@ -45,17 +46,37 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
       _loading = true;
       _error = null;
     });
-    try {
-      final graph = await ApiService.getBuildingGraph(widget.buildingId);
+    // 离线：直接读本地缓存的整栋路网，无需等待网络超时。
+    if (!await LocalStore().ensureConnectivity()) {
+      final cached = await LocalStore().buildingGraphJson(widget.buildingId);
       if (!mounted) return;
       setState(() {
-        _graph = graph;
+        if (cached != null) {
+          _graph = FloorGraph.fromJson(cached);
+        } else {
+          _error = '当前离线且本地没有缓存，请联网时打开一次本页';
+        }
+        _loading = false;
+      });
+      return;
+    }
+    try {
+      final json = await ApiService.getBuildingGraphJson(widget.buildingId);
+      await LocalStore().saveBuildingGraphJson(widget.buildingId, json);
+      if (!mounted) return;
+      setState(() {
+        _graph = FloorGraph.fromJson(json);
         _loading = false;
       });
     } catch (e) {
+      final cached = await LocalStore().buildingGraphJson(widget.buildingId);
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        if (cached != null) {
+          _graph = FloorGraph.fromJson(cached);
+        } else {
+          _error = e.toString();
+        }
         _loading = false;
       });
     }

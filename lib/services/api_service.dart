@@ -276,6 +276,13 @@ class ApiService {
     return FloorGraph.fromJson(_decodeObject(response));
   }
 
+  /// 同 getBuildingGraph，但返回原始 JSON，便于写入离线缓存。
+  static Future<Map<String, dynamic>> getBuildingGraphJson(
+      String buildingId) async {
+    final response = await _get('/api/buildings/$buildingId/graph');
+    return _decodeObject(response);
+  }
+
   // ---------------- 路网 ----------------
 
   static Future<FloorGraph> getGraph(String floorId) async {

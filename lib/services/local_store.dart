@@ -219,6 +219,28 @@ class LocalStore {
     }
   }
 
+  // ---------------- 整栋楼路网缓存（离线路由 / 立体总览用） ----------------
+
+  static const String _buildingGraphPrefix = 'offline_building_graph_';
+
+  Future<void> saveBuildingGraphJson(
+      String buildingId, Map<String, dynamic> graph) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        '$_buildingGraphPrefix$buildingId', json.encode(graph));
+  }
+
+  Future<Map<String, dynamic>?> buildingGraphJson(String buildingId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_buildingGraphPrefix$buildingId');
+    if (raw == null) return null;
+    try {
+      return Map<String, dynamic>.from(json.decode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ---------------- 云端同步 ----------------
 
   Future<int> pendingCount() async {

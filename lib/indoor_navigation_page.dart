@@ -10,6 +10,7 @@ import 'models/localization_result.dart';
 import 'services/api_service.dart';
 import 'services/history_manager.dart';
 import 'services/local_store.dart';
+import 'services/offline_router.dart';
 import 'widgets/route_canvas.dart';
 import 'xunji_visual_system.dart';
 
@@ -59,6 +60,7 @@ class NavigationPageState extends State<NavigationPage> {
   String? _endNodeId;
   RouteResult? _route;
   bool _routeLoading = false;
+  bool _routeOffline = false; // 当前路线是否由本地离线计算得出
   String? _routeError;
   LocalizationResult? _localization;
   Future<void>? _buildingsFuture;
@@ -186,6 +188,7 @@ class NavigationPageState extends State<NavigationPage> {
       _floorsLoading = false;
     });
     await _loadAllGraphs();
+    await _cacheBuildingGraph(buildingId);
     if (!mounted) return;
     FloorInfo? target = floors.isEmpty ? null : floors.first;
     if (floorId != null) {
@@ -347,9 +350,8 @@ class NavigationPageState extends State<NavigationPage> {
     final end = _endNodeId;
     if (building == null || start == null || end == null) return;
     if (!await LocalStore().ensureConnectivity()) {
-      setState(() {
-        _routeError = '导航需要联网：当前离线，无法计算路线。连接服务器后再试';
-      });
+      // 离线：使用本地缓存的整栋路网计算最短路径。
+      await _calculateRouteOffline(building.id, start, end);
       return;
     }
     setState(() {
@@ -366,6 +368,7 @@ class NavigationPageState extends State<NavigationPage> {
       setState(() {
         _route = route;
         _routeLoading = false;
+        _routeOffline = false;
       });
       await HistoryManager().addHistoryItem(
         type: '室内导航',
@@ -376,13 +379,65 @@ class NavigationPageState extends State<NavigationPage> {
             '${route.distanceMeters.toStringAsFixed(1)} 米',
       );
     } catch (e) {
+      if (ApiService.isOfflineError(e)) {
+        // 请求中途断网：降级为本地离线计算。
+        LocalStore().markOffline();
+        await _calculateRouteOffline(building.id, start, end);
+        return;
+      }
       if (!mounted) return;
       setState(() {
-        _routeError = ApiService.isOfflineError(e)
-            ? '导航需要联网：当前离线，无法计算路线。路网可离线查看，连接服务器后再导航'
-            : e.toString();
+        _routeError = e.toString();
         _routeLoading = false;
       });
+    }
+  }
+
+  /// 离线路径计算：基于本地缓存的整栋路网（含跨层楼梯边），无需服务器。
+  Future<void> _calculateRouteOffline(
+      String buildingId, String start, String end) async {
+    setState(() {
+      _routeLoading = true;
+      _routeError = null;
+    });
+    final raw = await LocalStore().buildingGraphJson(buildingId);
+    RouteResult? route;
+    if (raw != null) {
+      route = OfflineRouter.compute(FloorGraph.fromJson(raw), start, end);
+    }
+    if (!mounted) return;
+    setState(() {
+      _routeLoading = false;
+      _route = route;
+      _routeOffline = route != null;
+      _routeError = route != null
+          ? null
+          : raw == null
+              ? '当前离线且本地没有该建筑的路网缓存，请联网时打开一次本页后再试'
+              : '离线计算：缓存路网中起点与终点不连通（可联网后重新计算）';
+    });
+    if (route == null) return;
+    await HistoryManager().addHistoryItem(
+      type: '室内导航',
+      title: '路线计算（离线）',
+      description:
+          '${_nodeLabel(route.nodes.first)} → ${_nodeLabel(route.nodes.last)}，'
+          '${route.distanceMeters.toStringAsFixed(1)} 米',
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('离线模式：已使用本地缓存路网计算路线')),
+    );
+  }
+
+  /// 在线时缓存整栋楼路网（含跨层楼梯边），供离线路由与立体总览使用。
+  Future<void> _cacheBuildingGraph(String buildingId) async {
+    if (!await LocalStore().ensureConnectivity()) return;
+    try {
+      final raw = await ApiService.getBuildingGraphJson(buildingId);
+      await LocalStore().saveBuildingGraphJson(buildingId, raw);
+    } catch (_) {
+      // 缓存失败不影响在线使用
     }
   }
 
@@ -957,6 +1012,12 @@ class NavigationPageState extends State<NavigationPage> {
             ],
           ),
           const SizedBox(height: 10),
+          if (_routeOffline)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('离线计算：基于本地缓存路网',
+                  style: TextStyle(color: XunJiColors.blue, fontSize: 11)),
+            ),
           if (crossFloor)
             Container(
               width: double.infinity,
