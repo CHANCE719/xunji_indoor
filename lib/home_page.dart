@@ -78,7 +78,7 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _loadBuildings() async {
+  Future<void> _loadBuildings({bool force = false}) async {
     setState(() {
       _buildingsLoading = true;
       _buildingsError = null;
@@ -86,23 +86,19 @@ class _HomePageState extends State<HomePage> {
     try {
       final userId =
           Provider.of<UserManager>(context, listen: false).currentUser?.id;
-      final server = await ApiService.getBuildings(userId: userId);
-      final buildings = await LocalStore().mergeServerBuildings(server);
+      final buildings =
+          await LocalStore().loadBuildings(userId: userId, force: force);
       if (!mounted) return;
       setState(() {
         _buildings = buildings;
         _buildingsLoading = false;
-        _offline = false;
+        _offline = LocalStore().isOffline;
       });
     } catch (e) {
-      // 离线：地图库展示本地缓存。
-      final cached = await LocalStore().cachedBuildings();
       if (!mounted) return;
       setState(() {
-        _buildings = cached;
+        _buildingsError = e.toString();
         _buildingsLoading = false;
-        _offline = true;
-        _buildingsError = cached.isEmpty ? e.toString() : null;
       });
     }
   }
@@ -110,6 +106,15 @@ class _HomePageState extends State<HomePage> {
   /// 云端同步：把离线新建的建筑/楼层推送到服务器，再刷新本地缓存。
   Future<void> _syncNow() async {
     setState(() => _syncing = true);
+    if (!await LocalStore().ensureConnectivity(force: true)) {
+      await _refreshAll();
+      if (!mounted) return;
+      setState(() => _syncing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('仍无法连接服务器，请联网后重试')),
+      );
+      return;
+    }
     final result = await LocalStore().syncPending();
     await _refreshAll();
     if (!mounted) return;
@@ -124,7 +129,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _refreshAll() async {
-    await Future.wait([_loadHealth(), _loadBuildings()]);
+    await Future.wait([_loadHealth(), _loadBuildings(force: true)]);
   }
 
   @override

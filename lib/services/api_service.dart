@@ -156,6 +156,18 @@ class ApiService {
   }
 
   /// 健康检查：返回 database / gpu / slam3r 三项状态。
+  /// 快速连通性探测（3 秒超时），用于离线模式下避免每个请求都等长超时。
+  static Future<bool> ping() async {
+    try {
+      final response = await http
+          .get(ApiConfig.endpoint('/health'))
+          .timeout(const Duration(seconds: 3));
+      return response.statusCode < 500;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<Map<String, dynamic>> health() async {
     try {
       final response = await http

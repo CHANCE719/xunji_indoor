@@ -28,6 +28,84 @@ class LocalStore {
   factory LocalStore() => _instance;
   LocalStore._internal();
 
+  // ---------------- 在线状态（本次 App 运行期间的记忆） ----------------
+
+  bool _onlineKnown = false;
+  bool _offline = false;
+
+  /// 是否处于离线模式。离线时数据加载直接读本地缓存，不再发请求等超时。
+  bool get isOffline => _offline;
+
+  void markOffline() {
+    _offline = true;
+    _onlineKnown = true;
+  }
+
+  void markOnline() {
+    _offline = false;
+    _onlineKnown = true;
+  }
+
+  /// 数据加载前的连通性检查：
+  /// - 已确认离线且非 force：直接返回 false（调用方走缓存，秒开）；
+  /// - 首次使用或 force（主动刷新/同步）：3 秒快速探测一次；
+  /// - 已确认在线：直接返回 true，请求失败时再降级为离线。
+  Future<bool> ensureConnectivity({bool force = false}) async {
+    if (_offline && !force) return false;
+    if (!_onlineKnown || force) {
+      final ok = await ApiService.ping();
+      if (ok) {
+        markOnline();
+      } else {
+        markOffline();
+      }
+    }
+    return !_offline;
+  }
+
+  /// 统一的建筑加载：在线拉取并合并缓存；离线只读缓存。
+  Future<List<Building>> loadBuildings({String? userId, bool force = false}) async {
+    if (await ensureConnectivity(force: force)) {
+      try {
+        final server = await ApiService.getBuildings(userId: userId);
+        return await mergeServerBuildings(server);
+      } catch (e) {
+        if (!ApiService.isOfflineError(e)) rethrow;
+        markOffline();
+      }
+    }
+    return cachedBuildings();
+  }
+
+  Future<List<FloorInfo>> loadFloors(String buildingId,
+      {bool force = false}) async {
+    if (await ensureConnectivity(force: force)) {
+      try {
+        final server = await ApiService.getFloors(buildingId);
+        return await mergeServerFloors(buildingId, server);
+      } catch (e) {
+        if (!ApiService.isOfflineError(e)) rethrow;
+        markOffline();
+      }
+    }
+    return cachedFloors(buildingId);
+  }
+
+  /// 路网加载：在线拉取并写缓存；离线只读缓存（无缓存返回 null）。
+  Future<Map<String, dynamic>?> loadGraphJson(String floorId) async {
+    if (await ensureConnectivity()) {
+      try {
+        final raw = await ApiService.getGraphJson(floorId);
+        await saveGraphJson(floorId, raw);
+        return raw;
+      } catch (e) {
+        if (!ApiService.isOfflineError(e)) rethrow;
+        markOffline();
+      }
+    }
+    return graphJson(floorId);
+  }
+
   // ---------------- 基础读写 ----------------
 
   Future<List<Map<String, dynamic>>> _readList(String key) async {

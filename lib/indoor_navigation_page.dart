@@ -95,22 +95,15 @@ class NavigationPageState extends State<NavigationPage> {
       _buildingsError = null;
     });
     try {
-      final server = await ApiService.getBuildings();
-      final buildings = await LocalStore().mergeServerBuildings(server);
+      final buildings = await LocalStore().loadBuildings();
       if (!mounted) return;
       await _applyBuildings(buildings);
     } catch (e) {
-      // 离线：使用本地缓存的建筑列表。
-      final cached = await LocalStore().cachedBuildings();
       if (!mounted) return;
-      if (cached.isEmpty) {
-        setState(() {
-          _buildingsError = e.toString();
-          _buildingsLoading = false;
-        });
-      } else {
-        await _applyBuildings(cached);
-      }
+      setState(() {
+        _buildingsError = e.toString();
+        _buildingsLoading = false;
+      });
     }
   }
 
@@ -178,18 +171,14 @@ class NavigationPageState extends State<NavigationPage> {
     });
     List<FloorInfo> floors;
     try {
-      final server = await ApiService.getFloors(buildingId);
-      floors = await LocalStore().mergeServerFloors(buildingId, server);
+      floors = await LocalStore().loadFloors(buildingId);
     } catch (e) {
-      floors = await LocalStore().cachedFloors(buildingId);
-      if (floors.isEmpty) {
-        if (!mounted) return;
-        setState(() {
-          _floorsError = e.toString();
-          _floorsLoading = false;
-        });
-        return;
-      }
+      if (!mounted) return;
+      setState(() {
+        _floorsError = e.toString();
+        _floorsLoading = false;
+      });
+      return;
     }
     if (!mounted) return;
     setState(() {
@@ -223,19 +212,16 @@ class NavigationPageState extends State<NavigationPage> {
     Object? lastErr;
     for (final floor in _floors) {
       try {
-        final raw = await ApiService.getGraphJson(floor.id);
-        await LocalStore().saveGraphJson(floor.id, raw);
-        graphs[floor.id] = FloorGraph.fromJson(raw);
-        anyOk = true;
-      } catch (e) {
-        // 离线：回退到本地缓存的路网，可查看但不能计算路线。
-        final cached = await LocalStore().graphJson(floor.id);
-        if (cached != null) {
-          graphs[floor.id] = FloorGraph.fromJson(cached);
+        final raw = await LocalStore().loadGraphJson(floor.id);
+        if (raw != null) {
+          graphs[floor.id] = FloorGraph.fromJson(raw);
+          anyOk = true;
         } else {
           graphs[floor.id] = FloorGraph.empty;
-          lastErr = e;
         }
+      } catch (e) {
+        graphs[floor.id] = FloorGraph.empty;
+        lastErr = e;
       }
     }
     if (!mounted) return;
@@ -247,10 +233,9 @@ class NavigationPageState extends State<NavigationPage> {
       _graph =
           sel != null ? (graphs[sel] ?? FloorGraph.empty) : FloorGraph.empty;
       _graphLoading = false;
-      if (_floors.isNotEmpty &&
-          !anyOk &&
-          graphs.values.every((g) => g.nodes.isEmpty)) {
-        _graphError = lastErr?.toString() ?? '路网加载失败';
+      if (_floors.isNotEmpty && !anyOk) {
+        _graphError =
+            lastErr?.toString() ?? '没有可用的路网数据（离线时仅显示已缓存的路网）';
       }
     });
   }
@@ -361,6 +346,12 @@ class NavigationPageState extends State<NavigationPage> {
     final start = _startNodeId;
     final end = _endNodeId;
     if (building == null || start == null || end == null) return;
+    if (!await LocalStore().ensureConnectivity()) {
+      setState(() {
+        _routeError = '导航需要联网：当前离线，无法计算路线。连接服务器后再试';
+      });
+      return;
+    }
     setState(() {
       _routeLoading = true;
       _routeError = null;
