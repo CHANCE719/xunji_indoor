@@ -8,6 +8,7 @@ import 'xunji_visual_system.dart';
 
 /// 楼层立体总览：把各楼层路网按等轴测投影上下叠放，
 /// 同一楼梯在各楼层的同名标记点之间用紫色连线纵向串成一串。
+/// 支持单指拖动旋转/俯仰、双指捏合缩放与平移。
 class BuildingOverviewPage extends StatefulWidget {
   final String buildingId;
   final String buildingName;
@@ -26,6 +27,12 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
   FloorGraph? _graph;
   bool _loading = true;
   String? _error;
+
+  double _angle = 0; // 绕竖直轴旋转（弧度）
+  double _tilt = 1; // 俯仰：越大层平面越"平躺"
+  double _zoom = 1;
+  Offset _pan = Offset.zero;
+  double _startZoom = 1;
 
   @override
   void initState() {
@@ -54,11 +61,48 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
     }
   }
 
+  void _resetView() {
+    setState(() {
+      _angle = 0;
+      _tilt = 1;
+      _zoom = 1;
+      _pan = Offset.zero;
+    });
+  }
+
+  void _onScaleStart(ScaleStartDetails details) {
+    _startZoom = _zoom;
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails details) {
+    setState(() {
+      if (details.pointerCount >= 2) {
+        // 双指：捏合缩放 + 拖动平移
+        _zoom = (_startZoom * details.scale).clamp(0.4, 5.0).toDouble();
+        _pan += details.focalPointDelta;
+      } else {
+        // 单指：左右旋转，上下调整俯仰
+        _angle += details.focalPointDelta.dx * 0.008;
+        _tilt = (_tilt + details.focalPointDelta.dy * 0.003)
+            .clamp(0.35, 1.6)
+            .toDouble();
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return XunJiScaffold(
       title: '楼层立体总览',
       subtitle: widget.buildingName,
+      actions: [
+        IconButton(
+          onPressed: _resetView,
+          tooltip: '重置视角',
+          icon: const Icon(Icons.restart_alt_rounded,
+              color: XunJiColors.blue),
+        ),
+      ],
       child: _buildBody(),
     );
   }
@@ -97,13 +141,19 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
             padding: EdgeInsets.zero,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
-              child: InteractiveViewer(
-                minScale: 0.3,
-                maxScale: 4,
-                boundaryMargin: const EdgeInsets.all(140),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onScaleStart: _onScaleStart,
+                onScaleUpdate: _onScaleUpdate,
                 child: CustomPaint(
                   size: BuildingOverviewPainter.canvasSize(graph),
-                  painter: BuildingOverviewPainter(graph),
+                  painter: BuildingOverviewPainter(
+                    graph,
+                    angle: _angle,
+                    tilt: _tilt,
+                    zoom: _zoom,
+                    pan: _pan,
+                  ),
                 ),
               ),
             ),
@@ -126,9 +176,14 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
               ),
               const SizedBox(height: 6),
               const Text(
-                '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串；'
-                '双指缩放、拖动查看',
+                '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串',
                 style: TextStyle(color: XunJiColors.subText, fontSize: 11),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                '单指左右拖动旋转、上下拖动调俯仰；双指捏合缩放、拖动平移；'
+                '右上角可重置视角',
+                style: TextStyle(color: XunJiColors.ink, fontSize: 11),
               ),
               if (!hasStairLinks && levelCount > 1)
                 const Padding(
@@ -173,8 +228,18 @@ class _LegendDot extends StatelessWidget {
 
 class BuildingOverviewPainter extends CustomPainter {
   final FloorGraph graph;
+  final double angle;
+  final double tilt;
+  final double zoom;
+  final Offset pan;
 
-  BuildingOverviewPainter(this.graph);
+  BuildingOverviewPainter(
+    this.graph, {
+    this.angle = 0,
+    this.tilt = 1,
+    this.zoom = 1,
+    this.pan = Offset.zero,
+  });
 
   static const double _unit = 190; // 层平面边长（屏幕像素）
   static const double _cosA = 0.8660254; // cos30°，等轴测投影
@@ -189,8 +254,9 @@ class BuildingOverviewPainter extends CustomPainter {
 
   static Size canvasSize(FloorGraph graph) {
     final levelCount = graph.nodes.map((n) => n.level).toSet().length;
-    final width = 2 * _cosA * _unit + _pad * 2 + 80;
-    final height = 2 * _sinA * _unit +
+    // 预留旋转与最大俯仰（1.6）的空间，内容在绘制时自动居中。
+    final width = 2 * _cosA * _unit + _pad * 2 + 90;
+    final height = 2 * _sinA * _unit * 1.6 +
         _layerGap * math.max(levelCount - 1, 0) +
         _pad * 2;
     return Size(width, height);
@@ -219,10 +285,20 @@ class BuildingOverviewPainter extends CustomPainter {
     final spanX = (maxX - minX).abs() < 1e-6 ? 1.0 : maxX - minX;
     final spanY = (maxY - minY).abs() < 1e-6 ? 1.0 : maxY - minY;
 
-    Offset projectUV(double u, double v, int idx) => Offset(
-          (u - v) * _cosA * _unit,
-          (u + v) * _sinA * _unit - idx * _layerGap,
-        );
+    final ca = math.cos(angle);
+    final sa = math.sin(angle);
+
+    // 等轴测投影：先在层平面内绕中心旋转 angle，再按 tilt 压扁/展开。
+    Offset projectUV(double u, double v, int idx) {
+      final du = u - 0.5;
+      final dv = v - 0.5;
+      final ru = du * ca - dv * sa;
+      final rv = du * sa + dv * ca;
+      return Offset(
+        (ru - rv) * _cosA * _unit,
+        (ru + rv) * _sinA * _unit * tilt - idx * _layerGap,
+      );
+    }
 
     Offset project(GraphNode n) {
       final u = (n.x - minX) / spanX;
@@ -230,11 +306,35 @@ class BuildingOverviewPainter extends CustomPainter {
       return projectUV(u, v, levelIndex[n.level] ?? 0);
     }
 
+    // 计算内容包围盒并居中，保证任意旋转角度都不会画出画布。
+    final projected = <Offset>[
+      for (final level in levels) ...[
+        projectUV(0, 0, levelIndex[level]!),
+        projectUV(1, 0, levelIndex[level]!),
+        projectUV(1, 1, levelIndex[level]!),
+        projectUV(0, 1, levelIndex[level]!),
+      ],
+      ...graph.nodes.map(project),
+    ];
+    var pMinX = double.infinity;
+    var pMaxX = double.negativeInfinity;
+    var pMinY = double.infinity;
+    var pMaxY = double.negativeInfinity;
+    for (final p in projected) {
+      pMinX = math.min(pMinX, p.dx);
+      pMaxX = math.max(pMaxX, p.dx);
+      pMinY = math.min(pMinY, p.dy);
+      pMaxY = math.max(pMaxY, p.dy);
+    }
+    final dx = (size.width - (pMaxX - pMinX)) / 2 - pMinX;
+    final dy = (size.height - (pMaxY - pMinY)) / 2 - pMinY;
+
     canvas.save();
-    canvas.translate(
-      _pad + _cosA * _unit,
-      _pad + _layerGap * (levels.length - 1),
-    );
+    // 缩放/平移以画布中心为基准。
+    canvas.translate(size.width / 2 + pan.dx, size.height / 2 + pan.dy);
+    canvas.scale(zoom);
+    canvas.translate(-size.width / 2, -size.height / 2);
+    canvas.translate(dx, dy);
 
     // 1) 各层地板：低层先画，高层后画（index 越大越靠上）。
     for (final level in levels) {
@@ -335,5 +435,9 @@ class BuildingOverviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant BuildingOverviewPainter oldDelegate) =>
-      oldDelegate.graph != graph;
+      oldDelegate.graph != graph ||
+      oldDelegate.angle != angle ||
+      oldDelegate.tilt != tilt ||
+      oldDelegate.zoom != zoom ||
+      oldDelegate.pan != pan;
 }

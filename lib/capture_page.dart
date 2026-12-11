@@ -10,6 +10,8 @@ import 'package:provider/provider.dart';
 import 'models/building.dart';
 import 'services/api_service.dart';
 import 'services/history_manager.dart';
+import 'services/stash_manager.dart';
+import 'stash_page.dart';
 import 'user_manager.dart';
 import 'xunji_visual_system.dart';
 
@@ -55,6 +57,7 @@ class _CapturePageState extends State<CapturePage> {
   bool _uploading = false;
   String? _uploadError;
   String? _jobId;
+  String? _loadedStashId; // 当前视频若来自暂存库，上传成功后删除对应条目
   Map<String, dynamic>? _job;
   Timer? _jobTimer;
   bool _cancelling = false;
@@ -161,6 +164,7 @@ class _CapturePageState extends State<CapturePage> {
         _uploadError = null;
         _job = null;
         _jobId = null;
+        _loadedStashId = null;
       });
     } catch (e) {
       _showSnack('开始录制失败：$e');
@@ -187,15 +191,16 @@ class _CapturePageState extends State<CapturePage> {
     }
   }
 
-  Future<String?> _promptMarkerName(String defaultName) async {
+  Future<String?> _promptMarkerName(String defaultName,
+      {String title = '添加采集标记', String label = '标记名称'}) async {
     final controller = TextEditingController(text: defaultName);
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('添加采集标记'),
+        title: Text(title),
         content: TextField(
           controller: controller,
-          decoration: const InputDecoration(labelText: '标记名称'),
+          decoration: InputDecoration(labelText: label),
         ),
         actions: [
           TextButton(
@@ -359,6 +364,7 @@ class _CapturePageState extends State<CapturePage> {
       _job = null;
       _jobId = null;
       _uploadError = null;
+      _loadedStashId = null;
     });
     _showSnack('已选择相册视频；会自动识别语音中的门口/楼梯并生成标记');
   }
@@ -516,6 +522,63 @@ class _CapturePageState extends State<CapturePage> {
     }
   }
 
+  /// 离线暂存：把当前视频与标记保存到本地暂存库，联网后再上传。
+  Future<void> _saveToStash() async {
+    final videoPath = _videoPath;
+    if (videoPath == null || _recording) {
+      _showSnack('请先录制或选择视频');
+      return;
+    }
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final name = await _promptMarkerName(
+      '采集 ${now.month}月${now.day}日 ${two(now.hour)}:${two(now.minute)}',
+      title: '存入暂存库',
+      label: '名称',
+    );
+    if (name == null || name.isEmpty) return;
+    try {
+      await StashManager().add(
+        name: name,
+        sourceVideoPath: videoPath,
+        markers: _markers,
+        durationSeconds: _elapsed.inMilliseconds / 1000.0,
+      );
+      _showSnack('已存入暂存库，联网后点「暂存库」载入上传');
+    } catch (e) {
+      _showSnack('暂存失败：$e');
+    }
+  }
+
+  /// 打开暂存库；选择「载入上传」后把视频和标记装回当前页面。
+  Future<void> _openStash() async {
+    if (_recording) {
+      _showSnack('请先停止录制');
+      return;
+    }
+    final item = await Navigator.of(context).push<StashItem>(
+      MaterialPageRoute(builder: (_) => const StashPage()),
+    );
+    if (item == null || !mounted) return;
+    if (!item.videoExists) {
+      _showSnack('该暂存视频文件已丢失');
+      return;
+    }
+    setState(() {
+      _videoPath = item.videoPath;
+      _videoFromCamera = false;
+      _markers
+        ..clear()
+        ..addAll(item.markers.map((m) => Map<String, dynamic>.from(m)));
+      _loadedStashId = item.id;
+      _job = null;
+      _jobId = null;
+      _uploadError = null;
+      _elapsed = Duration(milliseconds: (item.durationSeconds * 1000).round());
+    });
+    _showSnack('已载入「${item.name}」，请选择建筑与楼层后点击「上传并重建路网」');
+  }
+
   Future<void> _upload() async {
     final floorId = _floorId;
     final videoPath = _videoPath;
@@ -545,6 +608,17 @@ class _CapturePageState extends State<CapturePage> {
       );
       if (!mounted) return;
       setState(() => _jobId = jobId);
+      final stashId = _loadedStashId;
+      if (stashId != null) {
+        // 暂存视频已成功提交服务器，删除本地副本并清空编辑状态。
+        await StashManager().remove(stashId);
+        if (!mounted) return;
+        setState(() {
+          _loadedStashId = null;
+          _videoPath = null;
+          _markers.clear();
+        });
+      }
       await HistoryManager().addHistoryItem(
         type: '地图重建',
         title: '提交重建任务',
@@ -681,6 +755,33 @@ class _CapturePageState extends State<CapturePage> {
                       _recording)
                   ? null
                   : _upload,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: (_videoPath == null || _recording)
+                        ? null
+                        : _saveToStash,
+                    icon: const Icon(Icons.archive_rounded, size: 18),
+                    label: const Text('存入暂存库'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _openStash,
+                    icon: const Icon(Icons.video_library_rounded, size: 18),
+                    label: const Text('暂存库'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '没网时先「存入暂存库」离线保存视频与标记；联网后打开「暂存库」载入，再上传建图',
+              style: TextStyle(color: XunJiColors.subText, fontSize: 11),
             ),
             if (_uploadError != null) ...[
               const SizedBox(height: 10),

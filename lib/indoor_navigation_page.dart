@@ -397,10 +397,12 @@ class NavigationPageState extends State<NavigationPage> {
       actions: [
         _RoundAction(
           icon: Icons.view_in_ar_rounded,
+          tooltip: '点云：查看当前楼层的三维扫描点云',
           onTap: _openPointCloud,
         ),
         _RoundAction(
           icon: Icons.refresh_rounded,
+          tooltip: '刷新建筑列表',
           onTap: () {
             _loadBuildings();
           },
@@ -610,11 +612,36 @@ class NavigationPageState extends State<NavigationPage> {
                   icon: const Icon(Icons.edit_road_rounded, size: 18),
                   label: const Text('编辑路网'),
                 ),
-                IconButton(
-                  onPressed: _selectedBuilding == null ? null : _openOverview,
-                  tooltip: '楼层立体总览',
-                  icon: const Icon(Icons.view_in_ar_rounded,
-                      size: 20, color: XunJiColors.blue),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 18, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: floor == null ? null : _openPointCloud,
+                      icon: const Icon(Icons.view_in_ar_rounded, size: 18),
+                      label: const Text('点云'),
+                    ),
+                    TextButton.icon(
+                      onPressed:
+                          _selectedBuilding == null ? null : _openOverview,
+                      icon: const Icon(Icons.layers_rounded, size: 18),
+                      label: const Text('3D总览'),
+                    ),
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(left: 10),
+                  child: Text(
+                    '点云：当前楼层的三维扫描预览；'
+                    '3D总览：全部楼层立体叠加，可旋转缩放，同一楼梯跨层串联',
+                    style: TextStyle(color: XunJiColors.subText, fontSize: 10),
+                  ),
                 ),
               ],
             ),
@@ -1020,27 +1047,31 @@ class NavigationPageState extends State<NavigationPage> {
 class _RoundAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
+  final String? tooltip;
 
-  const _RoundAction({required this.icon, required this.onTap});
+  const _RoundAction({required this.icon, required this.onTap, this.tooltip});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(.82),
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-                color: XunJiColors.blue.withOpacity(.15),
-                blurRadius: 14,
-                offset: const Offset(0, 7)),
-          ],
+    return Tooltip(
+      message: tooltip ?? '',
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(.82),
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                  color: XunJiColors.blue.withOpacity(.15),
+                  blurRadius: 14,
+                  offset: const Offset(0, 7)),
+            ],
+          ),
+          child: Icon(icon, color: XunJiColors.ink, size: 22),
         ),
-        child: Icon(icon, color: XunJiColors.ink, size: 22),
       ),
     );
   }
