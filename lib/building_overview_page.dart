@@ -176,6 +176,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
               ),
               const SizedBox(height: 6),
               const Text(
+                '蓝色隆起框架为每层地板边界；'
                 '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串',
                 style: TextStyle(color: XunJiColors.subText, fontSize: 11),
               ),
@@ -245,6 +246,7 @@ class BuildingOverviewPainter extends CustomPainter {
   static const double _cosA = 0.8660254; // cos30°，等轴测投影
   static const double _sinA = 0.5; // sin30°
   static const double _layerGap = 96; // 层间垂直间距
+  static const double _wallH = 12; // 地板蓝色框架向上隆起的高度（屏幕像素）
   static const double _pad = 56;
 
   List<int> get _levels {
@@ -306,14 +308,18 @@ class BuildingOverviewPainter extends CustomPainter {
       return projectUV(u, v, levelIndex[n.level] ?? 0);
     }
 
-    // 计算内容包围盒并居中，保证任意旋转角度都不会画出画布。
+    // 计算内容包围盒并居中（含隆起的框架顶边），保证任意旋转角度都不出画布。
     final projected = <Offset>[
-      for (final level in levels) ...[
-        projectUV(0, 0, levelIndex[level]!),
-        projectUV(1, 0, levelIndex[level]!),
-        projectUV(1, 1, levelIndex[level]!),
-        projectUV(0, 1, levelIndex[level]!),
-      ],
+      for (final level in levels)
+        for (final corner in [
+          projectUV(0, 0, levelIndex[level]!),
+          projectUV(1, 0, levelIndex[level]!),
+          projectUV(1, 1, levelIndex[level]!),
+          projectUV(0, 1, levelIndex[level]!),
+        ]) ...[
+          corner,
+          corner + const Offset(0, -_wallH),
+        ],
       ...graph.nodes.map(project),
     ];
     var pMinX = double.infinity;
@@ -337,6 +343,8 @@ class BuildingOverviewPainter extends CustomPainter {
     canvas.translate(dx, dy);
 
     // 1) 各层地板：低层先画，高层后画（index 越大越靠上）。
+    // 每层画成"浅托盘"：平面视图的蓝色框架向上隆起 _wallH，
+    // 带一圈侧壁，多层叠放时层次清楚、不易产生视觉误判。
     for (final level in levels) {
       final idx = levelIndex[level]!;
       final corners = [
@@ -345,19 +353,44 @@ class BuildingOverviewPainter extends CustomPainter {
         projectUV(1, 1, idx),
         projectUV(0, 1, idx),
       ];
-      final path = Path()..addPolygon(corners, true);
+      final rim = [for (final c in corners) c + const Offset(0, -_wallH)];
+
+      // 侧壁：地板底边与隆起框架顶边之间的四个侧面。
+      for (var i = 0; i < 4; i++) {
+        final j = (i + 1) % 4;
+        final wall = Path()
+          ..addPolygon([corners[i], corners[j], rim[j], rim[i]], true);
+        canvas.drawPath(
+            wall,
+            Paint()
+              ..style = PaintingStyle.fill
+              ..color = XunJiColors.blue.withOpacity(0.14));
+      }
+
+      // 地板面（白色半透明）。
+      final floorPath = Path()..addPolygon(corners, true);
       canvas.drawPath(
-          path,
+          floorPath,
           Paint()
             ..style = PaintingStyle.fill
             ..color = Colors.white.withOpacity(0.66));
+
+      // 隆起的蓝色框架顶边（亮蓝描边，是每层最醒目的轮廓）。
+      final rimPath = Path()..addPolygon(rim, true);
       canvas.drawPath(
-          path,
+          rimPath,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2
-            ..color = XunJiColors.blue.withOpacity(0.35));
-      _text(canvas, '$level层', corners[3] + const Offset(-44, -14),
+            ..strokeWidth = 2
+            ..color = XunJiColors.blue.withOpacity(0.85));
+      // 地板底边浅蓝描边。
+      canvas.drawPath(
+          floorPath,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..color = XunJiColors.blue.withOpacity(0.30));
+      _text(canvas, '$level层', rim[3] + const Offset(-44, -12),
           XunJiColors.ink, size: 12, bold: true);
     }
 

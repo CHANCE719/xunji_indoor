@@ -396,11 +396,6 @@ class NavigationPageState extends State<NavigationPage> {
       showBack: widget.showBack,
       actions: [
         _RoundAction(
-          icon: Icons.view_in_ar_rounded,
-          tooltip: '点云：查看当前楼层的三维扫描点云',
-          onTap: _openPointCloud,
-        ),
-        _RoundAction(
           icon: Icons.refresh_rounded,
           tooltip: '刷新建筑列表',
           onTap: () {
