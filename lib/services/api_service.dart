@@ -251,6 +251,12 @@ class ApiService {
         .toList();
   }
 
+  /// 整栋楼的路网：所有楼层节点 + 全部边（含跨层楼梯边），供楼层立体总览。
+  static Future<FloorGraph> getBuildingGraph(String buildingId) async {
+    final response = await _get('/api/buildings/$buildingId/graph');
+    return FloorGraph.fromJson(_decodeObject(response));
+  }
+
   // ---------------- 路网 ----------------
 
   static Future<FloorGraph> getGraph(String floorId) async {

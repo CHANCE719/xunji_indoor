@@ -209,6 +209,14 @@ class _CapturePageState extends State<CapturePage> {
     );
   }
 
+  /// 同一次采集（同一楼层）内标记点名称不能重复，避免总览图和导航选点混淆。
+  bool _hasMarkerName(String name) {
+    final key = name.trim().toLowerCase();
+    if (key.isEmpty) return false;
+    return _markers
+        .any((m) => m['name'].toString().trim().toLowerCase() == key);
+  }
+
   Future<void> _addMarker(String type, String defaultName) async {
     if (!_recording) {
       _showSnack('请先开始录制，再添加标记');
@@ -216,6 +224,10 @@ class _CapturePageState extends State<CapturePage> {
     }
     final name = await _promptMarkerName(defaultName);
     if (name == null || name.isEmpty) return;
+    if (_hasMarkerName(name)) {
+      _showSnack('标记点名称「$name」已存在，同一楼层内不能重名');
+      return;
+    }
     setState(() {
       _markers.add({
         'type': type,
@@ -227,6 +239,10 @@ class _CapturePageState extends State<CapturePage> {
   }
 
   void _addStairsMarker(String name) {
+    if (_hasMarkerName(name)) {
+      _showSnack('标记点名称「$name」已存在，同一楼层内不能重名');
+      return;
+    }
     setState(() {
       _markers.add({
         'type': 'stairs',
@@ -264,11 +280,19 @@ class _CapturePageState extends State<CapturePage> {
         content: SizedBox(
           width: double.maxFinite,
           child: stairs.isEmpty && loadError == null
-              ? const Text('本楼还没有楼梯标记。新建一个后，'
-                  '在其他楼层录制时选择同名楼梯即可自动连接。')
+              ? const Text('本楼还没有楼梯标记。新建后会在当前位置打一个点；'
+                  '之后在其他楼层录制时选择同一个楼梯，两个点就会连接起来。')
               : ListView(
                   shrinkWrap: true,
                   children: [
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        '选择后会在当前位置标记一个点，并链接到该楼梯在其他楼层的点。',
+                        style: TextStyle(
+                            color: XunJiColors.subText, fontSize: 12),
+                      ),
+                    ),
                     if (loadError != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -314,10 +338,10 @@ class _CapturePageState extends State<CapturePage> {
       final name = await _promptMarkerName('楼梯');
       if (name == null || name.isEmpty) return;
       _addStairsMarker(name);
-      _showSnack('已标记楼梯「$name」，在其他楼层选同名即可连接');
+      _showSnack('已在当前位置打点，之后在其他楼层选择楼梯「$name」即可连成跨层通道');
     } else {
       _addStairsMarker(picked);
-      _showSnack('已连接到楼梯「$picked」');
+      _showSnack('已打点，并链接到楼梯「$picked」在其他楼层的点');
     }
   }
 
@@ -962,7 +986,8 @@ class _CapturePageState extends State<CapturePage> {
                   color: XunJiColors.ink, fontWeight: FontWeight.w900)),
           const SizedBox(height: 4),
           const Text(
-            '「楼层切换」可一键连接到其他楼层的同名楼梯，实现跨层导航',
+            '「楼层切换」会在当前位置标记一个点，并链接到所选楼梯在其他楼层的点；'
+            '同一楼层内标记点名称不能重复',
             style: TextStyle(color: XunJiColors.subText, fontSize: 11),
           ),
           const SizedBox(height: 10),

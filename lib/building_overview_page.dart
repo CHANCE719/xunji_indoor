@@ -1,0 +1,339 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'models/graph_models.dart';
+import 'services/api_service.dart';
+import 'xunji_visual_system.dart';
+
+/// 楼层立体总览：把各楼层路网按等轴测投影上下叠放，
+/// 同一楼梯在各楼层的同名标记点之间用紫色连线纵向串成一串。
+class BuildingOverviewPage extends StatefulWidget {
+  final String buildingId;
+  final String buildingName;
+
+  const BuildingOverviewPage({
+    super.key,
+    required this.buildingId,
+    required this.buildingName,
+  });
+
+  @override
+  State<BuildingOverviewPage> createState() => _BuildingOverviewPageState();
+}
+
+class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
+  FloorGraph? _graph;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final graph = await ApiService.getBuildingGraph(widget.buildingId);
+      if (!mounted) return;
+      setState(() {
+        _graph = graph;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return XunJiScaffold(
+      title: '楼层立体总览',
+      subtitle: widget.buildingName,
+      child: _buildBody(),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: XunJiColors.coral, fontSize: 12)),
+            const SizedBox(height: 8),
+            TextButton(onPressed: _load, child: const Text('重试')),
+          ],
+        ),
+      );
+    }
+    final graph = _graph!;
+    if (graph.nodes.isEmpty) {
+      return const Center(
+        child: Text('本楼还没有路网，请先在各楼层采集建图',
+            style: TextStyle(color: XunJiColors.subText)),
+      );
+    }
+    final levelCount = graph.nodes.map((n) => n.level).toSet().length;
+    final hasStairLinks = graph.edges.any((e) => e.kind == 'stairs');
+    return Column(
+      children: [
+        Expanded(
+          child: FrostCard(
+            padding: EdgeInsets.zero,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: InteractiveViewer(
+                minScale: 0.3,
+                maxScale: 4,
+                boundaryMargin: const EdgeInsets.all(140),
+                child: CustomPaint(
+                  size: BuildingOverviewPainter.canvasSize(graph),
+                  painter: BuildingOverviewPainter(graph),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        FrostCard(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  _LegendDot(color: XunJiColors.purple, label: '楼梯'),
+                  _LegendDot(color: XunJiColors.coral, label: '门'),
+                  _LegendDot(color: XunJiColors.blue, label: '通道/标记点'),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串；'
+                '双指缩放、拖动查看',
+                style: TextStyle(color: XunJiColors.subText, fontSize: 11),
+              ),
+              if (!hasStairLinks && levelCount > 1)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    '还没有跨层楼梯连接：在采集页用「楼层切换」，'
+                    '于各楼层打同一部楼梯的同名标记点即可串联',
+                    style: TextStyle(color: XunJiColors.coral, fontSize: 11),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  final Color color;
+  final String label;
+
+  const _LegendDot({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(label,
+            style: const TextStyle(color: XunJiColors.text, fontSize: 12)),
+      ],
+    );
+  }
+}
+
+class BuildingOverviewPainter extends CustomPainter {
+  final FloorGraph graph;
+
+  BuildingOverviewPainter(this.graph);
+
+  static const double _unit = 190; // 层平面边长（屏幕像素）
+  static const double _cosA = 0.8660254; // cos30°，等轴测投影
+  static const double _sinA = 0.5; // sin30°
+  static const double _layerGap = 96; // 层间垂直间距
+  static const double _pad = 56;
+
+  List<int> get _levels {
+    final levels = graph.nodes.map((n) => n.level).toSet().toList()..sort();
+    return levels;
+  }
+
+  static Size canvasSize(FloorGraph graph) {
+    final levelCount = graph.nodes.map((n) => n.level).toSet().length;
+    final width = 2 * _cosA * _unit + _pad * 2 + 80;
+    final height = 2 * _sinA * _unit +
+        _layerGap * math.max(levelCount - 1, 0) +
+        _pad * 2;
+    return Size(width, height);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final levels = _levels;
+    if (levels.isEmpty) return;
+    final levelIndex = <int, int>{
+      for (var i = 0; i < levels.length; i++) levels[i]: i,
+    };
+    final nodeById = {for (final n in graph.nodes) n.id: n};
+
+    // 全楼统一的归一化范围，让同一楼梯在各层尽量对齐，跨层连线接近竖直。
+    var minX = double.infinity;
+    var maxX = double.negativeInfinity;
+    var minY = double.infinity;
+    var maxY = double.negativeInfinity;
+    for (final n in graph.nodes) {
+      minX = math.min(minX, n.x);
+      maxX = math.max(maxX, n.x);
+      minY = math.min(minY, n.y);
+      maxY = math.max(maxY, n.y);
+    }
+    final spanX = (maxX - minX).abs() < 1e-6 ? 1.0 : maxX - minX;
+    final spanY = (maxY - minY).abs() < 1e-6 ? 1.0 : maxY - minY;
+
+    Offset projectUV(double u, double v, int idx) => Offset(
+          (u - v) * _cosA * _unit,
+          (u + v) * _sinA * _unit - idx * _layerGap,
+        );
+
+    Offset project(GraphNode n) {
+      final u = (n.x - minX) / spanX;
+      final v = (n.y - minY) / spanY;
+      return projectUV(u, v, levelIndex[n.level] ?? 0);
+    }
+
+    canvas.save();
+    canvas.translate(
+      _pad + _cosA * _unit,
+      _pad + _layerGap * (levels.length - 1),
+    );
+
+    // 1) 各层地板：低层先画，高层后画（index 越大越靠上）。
+    for (final level in levels) {
+      final idx = levelIndex[level]!;
+      final corners = [
+        projectUV(0, 0, idx),
+        projectUV(1, 0, idx),
+        projectUV(1, 1, idx),
+        projectUV(0, 1, idx),
+      ];
+      final path = Path()..addPolygon(corners, true);
+      canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.fill
+            ..color = Colors.white.withOpacity(0.66));
+      canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2
+            ..color = XunJiColors.blue.withOpacity(0.35));
+      _text(canvas, '$level层', corners[3] + const Offset(-44, -14),
+          XunJiColors.ink, size: 12, bold: true);
+    }
+
+    // 2) 层内通道边。
+    final edgePaint = Paint()
+      ..color = XunJiColors.blue.withOpacity(0.4)
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+    for (final e in graph.edges) {
+      if (e.kind == 'stairs') continue;
+      final a = nodeById[e.fromNodeId];
+      final b = nodeById[e.toNodeId];
+      if (a == null || b == null || a.level != b.level) continue;
+      canvas.drawLine(project(a), project(b), edgePaint);
+    }
+
+    // 3) 节点：楼梯紫色大点并标注名称，门橙色，其余蓝色。
+    for (final n in graph.nodes) {
+      final p = project(n);
+      final isStairs = n.type == 'stairs';
+      final color = isStairs
+          ? XunJiColors.purple
+          : n.type == 'door'
+              ? XunJiColors.coral
+              : XunJiColors.blue;
+      canvas.drawCircle(p, isStairs ? 4.5 : 3.2, Paint()..color = color);
+      canvas.drawCircle(
+          p,
+          isStairs ? 4.5 : 3.2,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..color = Colors.white);
+      if (isStairs && n.name.isNotEmpty) {
+        _text(canvas, n.name, p + const Offset(7, -14), XunJiColors.purple,
+            size: 10, bold: true);
+      }
+    }
+
+    // 4) 跨层楼梯连线：同一楼梯的同名标记点纵向串联。
+    final stairPaint = Paint()
+      ..color = XunJiColors.purple
+      ..strokeWidth = 2.2
+      ..style = PaintingStyle.stroke;
+    for (final e in graph.edges) {
+      if (e.kind != 'stairs') continue;
+      final a = nodeById[e.fromNodeId];
+      final b = nodeById[e.toNodeId];
+      if (a == null || b == null || a.level == b.level) continue;
+      final pa = project(a);
+      final pb = project(b);
+      canvas.drawLine(pa, pb, stairPaint);
+      canvas.drawCircle(pa, 3, Paint()..color = XunJiColors.purple);
+      canvas.drawCircle(pb, 3, Paint()..color = XunJiColors.purple);
+    }
+
+    canvas.restore();
+  }
+
+  void _text(Canvas canvas, String text, Offset at, Color color,
+      {double size = 11, bool bold = false}) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: size,
+          fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, at);
+  }
+
+  @override
+  bool shouldRepaint(covariant BuildingOverviewPainter oldDelegate) =>
+      oldDelegate.graph != graph;
+}

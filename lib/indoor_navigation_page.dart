@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'building_overview_page.dart';
 import 'graph_editor_page.dart';
 import 'localization_page.dart';
 import 'pointcloud_page.dart';
@@ -258,6 +259,20 @@ class NavigationPageState extends State<NavigationPage> {
     if (changed == true && mounted) {
       await _reloadFloorGraph(floor.id);
     }
+  }
+
+  /// 楼层立体总览：各层叠放，同一楼梯的跨层标记点纵向串联。
+  Future<void> _openOverview() async {
+    final building = _selectedBuilding;
+    if (building == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BuildingOverviewPage(
+          buildingId: building.id,
+          buildingName: building.name,
+        ),
+      ),
+    );
   }
 
   void _handleNodeTap(GraphNode node) {    setState(() {
@@ -594,6 +609,12 @@ class NavigationPageState extends State<NavigationPage> {
                   onPressed: floor == null ? null : _openGraphEditor,
                   icon: const Icon(Icons.edit_road_rounded, size: 18),
                   label: const Text('编辑路网'),
+                ),
+                IconButton(
+                  onPressed: _selectedBuilding == null ? null : _openOverview,
+                  tooltip: '楼层立体总览',
+                  icon: const Icon(Icons.view_in_ar_rounded,
+                      size: 20, color: XunJiColors.blue),
                 ),
               ],
             ),
