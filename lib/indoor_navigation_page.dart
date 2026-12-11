@@ -44,6 +44,15 @@ class NavigationPageState extends State<NavigationPage> {
   String? _graphError;
   FloorGraph _graph = FloorGraph.empty;
 
+  /// 本栋楼所有楼层的路网，key=floorId。起终点可跨楼层选择。
+  final Map<String, FloorGraph> _floorGraphs = {};
+
+  Map<String, FloorInfo> get _floorById =>
+      {for (final f in _floors) f.id: f};
+
+  List<GraphNode> get _allBuildingNodes =>
+      [for (final g in _floorGraphs.values) ...g.nodes];
+
   String? _startNodeId;
   String? _endNodeId;
   RouteResult? _route;
@@ -139,6 +148,7 @@ class NavigationPageState extends State<NavigationPage> {
       _floors = [];
       _selectedFloor = null;
       _graph = FloorGraph.empty;
+      _floorGraphs.clear();
       _startNodeId = null;
       _endNodeId = null;
       _route = null;
@@ -160,6 +170,8 @@ class NavigationPageState extends State<NavigationPage> {
         _floors = floors;
         _floorsLoading = false;
       });
+      await _loadAllGraphs();
+      if (!mounted) return;
       FloorInfo? target = floors.isEmpty ? null : floors.first;
       if (floorId != null) {
         for (final floor in floors) {
@@ -181,45 +193,60 @@ class NavigationPageState extends State<NavigationPage> {
     }
   }
 
-  Future<void> _selectFloor(FloorInfo floor) async {
-    setState(() {
-      _selectedFloor = floor;
-      _graph = FloorGraph.empty;
-      _startNodeId = null;
-      _endNodeId = null;
-      _route = null;
-      _routeError = null;
-    });
-    await _loadGraph();
-  }
-
-  Future<void> _loadGraph() async {
-    final floor = _selectedFloor;
-    if (floor == null) return;
+  /// 加载本栋楼所有楼层的路网，供跨楼层选择起终点。
+  Future<void> _loadAllGraphs() async {
     setState(() {
       _graphLoading = true;
       _graphError = null;
     });
-    try {
-      final graph = await ApiService.getGraph(floor.id);
-      if (!mounted) return;
-      setState(() {
-        _graph = graph;
-        _graphLoading = false;
-        if (!graph.nodes.any((node) => node.id == _startNodeId)) {
-          _startNodeId = null;
-        }
-        if (!graph.nodes.any((node) => node.id == _endNodeId)) {
-          _endNodeId = null;
-        }
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _graphError = e.toString();
-        _graphLoading = false;
-      });
+    final graphs = <String, FloorGraph>{};
+    var anyOk = false;
+    Object? lastErr;
+    for (final floor in _floors) {
+      try {
+        graphs[floor.id] = await ApiService.getGraph(floor.id);
+        anyOk = true;
+      } catch (e) {
+        graphs[floor.id] = FloorGraph.empty;
+        lastErr = e;
+      }
     }
+    if (!mounted) return;
+    setState(() {
+      _floorGraphs
+        ..clear()
+        ..addAll(graphs);
+      final sel = _selectedFloor?.id;
+      _graph =
+          sel != null ? (graphs[sel] ?? FloorGraph.empty) : FloorGraph.empty;
+      _graphLoading = false;
+      if (_floors.isNotEmpty && !anyOk) {
+        _graphError = lastErr?.toString() ?? '路网加载失败';
+      }
+    });
+  }
+
+  /// 重新加载单个楼层的路网（编辑后刷新），不影响已选的起终点。
+  Future<void> _reloadFloorGraph(String floorId) async {
+    try {
+      final graph = await ApiService.getGraph(floorId);
+      if (!mounted) return;
+      setState(() {
+        _floorGraphs[floorId] = graph;
+        if (_selectedFloor?.id == floorId) {
+          _graph = graph;
+        }
+      });
+    } catch (_) {}
+  }
+
+  /// 切换楼层：保留已选起终点与路线，只切换当前查看的楼层画布。
+  Future<void> _selectFloor(FloorInfo floor) async {
+    setState(() {
+      _selectedFloor = floor;
+      _graph = _floorGraphs[floor.id] ?? FloorGraph.empty;
+      _routeError = null;
+    });
   }
 
   Future<void> _openGraphEditor() async {
@@ -229,7 +256,7 @@ class NavigationPageState extends State<NavigationPage> {
       MaterialPageRoute(builder: (_) => GraphEditorPage(floor: floor)),
     );
     if (changed == true && mounted) {
-      await _loadGraph();
+      await _reloadFloorGraph(floor.id);
     }
   }
 
@@ -337,6 +364,13 @@ class NavigationPageState extends State<NavigationPage> {
     final shortId =
         node.id.length > 6 ? node.id.substring(0, 6) : node.id;
     return '$type $shortId';
+  }
+
+  /// 下拉框中展示跨层节点时，前缀楼层，如「2层 · 主楼梯」。
+  String _nodeFloorLabel(GraphNode node) {
+    final floor = _floorById[node.floorId];
+    final level = floor != null ? '${floor.level}' : '?';
+    return '${level}层 · ${_nodeLabel(node)}';
   }
 
   @override
@@ -664,7 +698,7 @@ class NavigationPageState extends State<NavigationPage> {
                         color: XunJiColors.coral, fontSize: 12)),
                 const SizedBox(height: 8),
                 TextButton(
-                    onPressed: _loadGraph, child: const Text('重试')),
+                    onPressed: _loadAllGraphs, child: const Text('重试')),
               ],
             ),
           ),
@@ -699,7 +733,11 @@ class NavigationPageState extends State<NavigationPage> {
     }
     return RouteCanvas(
       graph: _graph,
-      routeNodeIds: _route?.nodeIds ?? const [],
+      // 只高亮当前楼层的路线段；其他楼层段在下方步骤列表里展示。
+      routeNodeIds: _route?.nodeIds
+              .where((id) => _graph.nodes.any((n) => n.id == id))
+              .toList() ??
+          const [],
       startNodeId: _startNodeId,
       endNodeId: _endNodeId,
       currentPosition: _localization?.floorId == _selectedFloor?.id
@@ -713,7 +751,8 @@ class NavigationPageState extends State<NavigationPage> {
   }
 
   Widget _buildNodeSelectors() {
-    final nodes = _graph.nodes;
+    // 列出本栋楼所有楼层的节点，支持跨楼层选择起点/终点。
+    final nodes = _allBuildingNodes;
     if (nodes.isEmpty) return const SizedBox.shrink();
     return FrostCard(
       padding: const EdgeInsets.all(14),
@@ -749,7 +788,8 @@ class NavigationPageState extends State<NavigationPage> {
             children: [
               Expanded(
                 child: Text(
-                  '节点 ${nodes.length} 个，点击画布也可依次选择起点和终点',
+                  '共 ${nodes.length} 个节点（跨 ${_floorGraphs.length} 层），'
+                  '下拉或点击画布依次选起点、终点',
                   style: const TextStyle(
                       color: XunJiColors.subText, fontSize: 12),
                 ),
@@ -799,10 +839,16 @@ class NavigationPageState extends State<NavigationPage> {
               value: value,
               hint: Text('选择$label',
                   style: const TextStyle(color: XunJiColors.subText)),
-              items: _graph.nodes
+              items: (_allBuildingNodes.toList()
+                    ..sort((a, b) {
+                      final la = _floorById[a.floorId]?.level ?? 0;
+                      final lb = _floorById[b.floorId]?.level ?? 0;
+                      if (la != lb) return la.compareTo(lb);
+                      return _nodeLabel(a).compareTo(_nodeLabel(b));
+                    }))
                   .map((node) => DropdownMenuItem(
                         value: node.id,
-                        child: Text(_nodeLabel(node),
+                        child: Text(_nodeFloorLabel(node),
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 13)),
                       ))
@@ -817,6 +863,15 @@ class NavigationPageState extends State<NavigationPage> {
 
   Widget _buildRouteResult() {
     final route = _route!;
+    final firstFloor = route.nodes.isNotEmpty
+        ? _floorById[route.nodes.first.floorId]?.level
+        : null;
+    final lastFloor = route.nodes.isNotEmpty
+        ? _floorById[route.nodes.last.floorId]?.level
+        : null;
+    final crossFloor = firstFloor != null &&
+        lastFloor != null &&
+        firstFloor != lastFloor;
     return FrostCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -838,6 +893,33 @@ class NavigationPageState extends State<NavigationPage> {
             ],
           ),
           const SizedBox(height: 10),
+          if (crossFloor)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: XunJiColors.purple.withOpacity(0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.stairs_rounded,
+                      color: XunJiColors.purple, size: 16),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '跨楼层路线：$firstFloor 层 → $lastFloor 层，'
+                      '切换上方楼层可分别查看各段路线',
+                      style: const TextStyle(
+                          color: XunJiColors.purple,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (crossFloor) const SizedBox(height: 8),
           ...route.steps.asMap().entries.map((entry) {
             final index = entry.key + 1;
             final step = entry.value;

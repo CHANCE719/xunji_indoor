@@ -187,13 +187,9 @@ class _CapturePageState extends State<CapturePage> {
     }
   }
 
-  Future<void> _addMarker(String type, String defaultName) async {
-    if (!_recording) {
-      _showSnack('请先开始录制，再添加标记');
-      return;
-    }
+  Future<String?> _promptMarkerName(String defaultName) async {
     final controller = TextEditingController(text: defaultName);
-    final name = await showDialog<String>(
+    return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('添加采集标记'),
@@ -206,12 +202,19 @@ class _CapturePageState extends State<CapturePage> {
               onPressed: () => Navigator.pop(context),
               child: const Text('取消')),
           ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(context, controller.text.trim()),
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
               child: const Text('添加')),
         ],
       ),
     );
+  }
+
+  Future<void> _addMarker(String type, String defaultName) async {
+    if (!_recording) {
+      _showSnack('请先开始录制，再添加标记');
+      return;
+    }
+    final name = await _promptMarkerName(defaultName);
     if (name == null || name.isEmpty) return;
     setState(() {
       _markers.add({
@@ -221,6 +224,101 @@ class _CapturePageState extends State<CapturePage> {
             (_stopwatch.elapsedMilliseconds / 1000.0).toStringAsFixed(2),
       });
     });
+  }
+
+  void _addStairsMarker(String name) {
+    setState(() {
+      _markers.add({
+        'type': 'stairs',
+        'name': name,
+        'timestampSeconds':
+            (_stopwatch.elapsedMilliseconds / 1000.0).toStringAsFixed(2),
+      });
+    });
+  }
+
+  /// 「楼层切换」：列出本栋楼已有楼梯，一键选同名即可跨层连接；也可新建。
+  Future<void> _pickFloorSwitchStair() async {
+    if (!_recording) {
+      _showSnack('请先开始录制，再添加标记');
+      return;
+    }
+    final buildingId = _buildingId;
+    if (buildingId == null) {
+      _showSnack('请先选择建筑');
+      return;
+    }
+    List<Map<String, dynamic>> stairs = [];
+    String? loadError;
+    try {
+      stairs = await ApiService.getBuildingStairs(buildingId);
+    } catch (e) {
+      loadError = e.toString();
+    }
+    if (!mounted) return;
+
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('连接楼梯到其他楼层'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: stairs.isEmpty && loadError == null
+              ? const Text('本楼还没有楼梯标记。新建一个后，'
+                  '在其他楼层录制时选择同名楼梯即可自动连接。')
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
+                    if (loadError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text('加载已有楼梯失败：$loadError',
+                            style: const TextStyle(
+                                color: Colors.red, fontSize: 12)),
+                      ),
+                    ...stairs.map((s) {
+                      final name = s['name'].toString();
+                      final floors = (s['floors'] as List? ?? [])
+                          .map((e) => '${e}层')
+                          .join('、');
+                      return ListTile(
+                        dense: true,
+                        title: Text(name),
+                        subtitle:
+                            floors.isEmpty ? null : Text('已在 $floors'),
+                        trailing: const Icon(Icons.link_rounded,
+                            color: XunJiColors.mint),
+                        onTap: () => Navigator.pop(context, name),
+                      );
+                    }),
+                    const Divider(),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.add_rounded,
+                          color: XunJiColors.blue),
+                      title: const Text('新建楼梯…'),
+                      onTap: () => Navigator.pop(context, '__new__'),
+                    ),
+                  ],
+                ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消')),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    if (picked == '__new__') {
+      final name = await _promptMarkerName('楼梯');
+      if (name == null || name.isEmpty) return;
+      _addStairsMarker(name);
+      _showSnack('已标记楼梯「$name」，在其他楼层选同名即可连接');
+    } else {
+      _addStairsMarker(picked);
+      _showSnack('已连接到楼梯「$picked」');
+    }
   }
 
   Future<void> _pickFromGallery() async {
@@ -862,22 +960,28 @@ class _CapturePageState extends State<CapturePage> {
           const Text('采集标记（需在录制中）',
               style: TextStyle(
                   color: XunJiColors.ink, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          const Text(
+            '「楼层切换」可一键连接到其他楼层的同名楼梯，实现跨层导航',
+            style: TextStyle(color: XunJiColors.subText, fontSize: 11),
+          ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: buttons.map((item) {
+              final isFloorSwitch = item.$4 == '楼层切换';
               return OutlinedButton.icon(
                 onPressed: _recording
-                    ? () => _addMarker(
-                        item.$4 == '门'
-                            ? 'door'
-                            : item.$4 == '楼梯'
-                                ? 'stairs'
-                                : item.$4 == '楼层切换'
-                                    ? 'floor'
+                    ? (isFloorSwitch
+                        ? _pickFloorSwitchStair
+                        : () => _addMarker(
+                            item.$4 == '门'
+                                ? 'door'
+                                : item.$4 == '楼梯'
+                                    ? 'stairs'
                                     : 'landmark',
-                        item.$4)
+                            item.$4))
                     : null,
                 icon: Icon(item.$2, size: 18, color: item.$3),
                 label: Text(item.$1),
