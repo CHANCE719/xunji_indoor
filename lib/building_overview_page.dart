@@ -170,13 +170,14 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
                 runSpacing: 6,
                 children: [
                   _LegendDot(color: XunJiColors.purple, label: '楼梯'),
-                  _LegendDot(color: XunJiColors.coral, label: '门'),
                   _LegendDot(color: XunJiColors.blue, label: '通道/标记点'),
+                  _LegendDot(color: XunJiColors.mint, label: '区域'),
+                  _LegendDot(color: XunJiColors.coral, label: '门/障碍物'),
                 ],
               ),
               const SizedBox(height: 6),
               const Text(
-                '蓝色框架为每层地板边界，蓝色隆起条带为该层通道；'
+                '绿色/红色隆起块为区域/障碍物，蓝色隆起条带为通道；'
                 '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串',
                 style: TextStyle(color: XunJiColors.subText, fontSize: 11),
               ),
@@ -248,15 +249,23 @@ class BuildingOverviewPainter extends CustomPainter {
   static const double _layerGap = 96; // 层间垂直间距
   static const double _pathHalfWidth = 5; // 隆起通道的半宽（屏幕像素）
   static const double _pathH = 8; // 通道隆起高度（屏幕像素）
+  static const double _regionH = 16; // 区域隆起高度（屏幕像素）
   static const double _pad = 56;
 
   List<int> get _levels {
-    final levels = graph.nodes.map((n) => n.level).toSet().toList()..sort();
+    final levels = <int>{
+      ...graph.nodes.map((n) => n.level),
+      ...graph.regions.map((r) => r.level),
+    }.toList()
+      ..sort();
     return levels;
   }
 
   static Size canvasSize(FloorGraph graph) {
-    final levelCount = graph.nodes.map((n) => n.level).toSet().length;
+    final levelCount = <int>{
+      ...graph.nodes.map((n) => n.level),
+      ...graph.regions.map((r) => r.level),
+    }.length;
     // 预留旋转与最大俯仰（1.6）的空间，内容在绘制时自动居中。
     final width = 2 * _cosA * _unit + _pad * 2 + 90;
     final height = 2 * _sinA * _unit * 1.6 +
@@ -285,6 +294,15 @@ class BuildingOverviewPainter extends CustomPainter {
       minY = math.min(minY, n.y);
       maxY = math.max(maxY, n.y);
     }
+    // 区域顶点也纳入统一范围，保证区域不会画出地板外。
+    for (final r in graph.regions) {
+      for (final p in r.points) {
+        minX = math.min(minX, p.dx);
+        maxX = math.max(maxX, p.dx);
+        minY = math.min(minY, p.dy);
+        maxY = math.max(maxY, p.dy);
+      }
+    }
     final spanX = (maxX - minX).abs() < 1e-6 ? 1.0 : maxX - minX;
     final spanY = (maxY - minY).abs() < 1e-6 ? 1.0 : maxY - minY;
 
@@ -309,6 +327,16 @@ class BuildingOverviewPainter extends CustomPainter {
       return projectUV(u, v, levelIndex[n.level] ?? 0);
     }
 
+    /// 区域多边形投影到所属楼层；lifted=true 时抬高为隆起块的顶面。
+    List<Offset> projectRegion(GraphRegion r, {bool lifted = false}) {
+      final idx = levelIndex[r.level] ?? 0;
+      return [
+        for (final p in r.points)
+          projectUV((p.dx - minX) / spanX, (p.dy - minY) / spanY, idx) +
+              (lifted ? const Offset(0, -_regionH) : Offset.zero),
+      ];
+    }
+
     // 计算内容包围盒并居中（含通道隆起顶面），保证任意旋转角度都不出画布。
     final projected = <Offset>[
       for (final level in levels) ...[
@@ -319,6 +347,7 @@ class BuildingOverviewPainter extends CustomPainter {
       ],
       ...graph.nodes.map(project),
       ...graph.nodes.map((n) => project(n) + const Offset(0, -_pathH)),
+      for (final r in graph.regions) ...projectRegion(r, lifted: true),
     ];
     var pMinX = double.infinity;
     var pMaxX = double.negativeInfinity;
@@ -365,7 +394,43 @@ class BuildingOverviewPainter extends CustomPainter {
           XunJiColors.ink, size: 12, bold: true);
     }
 
-    // 2) 层内通道：画成隆起的立体条带（亮蓝顶面 + 深蓝侧面），
+    // 2) 区域（房间/障碍物）：画成隆起的多边形块（顶面 + 一圈侧壁），
+    // 与平面图中的区域一致，只是在立体总览中抬高成块。
+    for (final r in graph.regions) {
+      if (r.points.length < 3) continue;
+      final base = projectRegion(r);
+      final top = projectRegion(r, lifted: true);
+      final color =
+          r.kind == 'obstacle' ? XunJiColors.coral : XunJiColors.mint;
+      for (var i = 0; i < base.length; i++) {
+        final j = (i + 1) % base.length;
+        canvas.drawPath(
+            Path()..addPolygon([base[i], base[j], top[j], top[i]], true),
+            Paint()
+              ..style = PaintingStyle.fill
+              ..color = color.withOpacity(0.30));
+      }
+      final topPath = Path()..addPolygon(top, true);
+      canvas.drawPath(
+          topPath,
+          Paint()
+            ..style = PaintingStyle.fill
+            ..color = color.withOpacity(0.55));
+      canvas.drawPath(
+          topPath,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..color = color.withOpacity(0.9));
+      if (r.name.isNotEmpty) {
+        final center = top.fold<Offset>(Offset.zero, (sum, p) => sum + p) /
+            top.length.toDouble();
+        _text(canvas, r.name, center + const Offset(-12, -4), XunJiColors.ink,
+            size: 10, bold: true);
+      }
+    }
+
+    // 3) 层内通道：画成隆起的立体条带（亮蓝顶面 + 深蓝侧面），
     // 而不是贴在地板上的细线，多层叠放时也能看清每条走道。
     for (final e in graph.edges) {
       if (e.kind == 'stairs') continue;

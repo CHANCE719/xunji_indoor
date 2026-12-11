@@ -79,11 +79,17 @@ class GraphRegion {
   final String kind;
   final List<Offset> points;
 
+  /// 所属楼层（整栋楼立体总览时用于把区域画到对应层）。
+  final String floorId;
+  final int level;
+
   const GraphRegion({
     required this.id,
     required this.name,
     this.kind = 'region',
     required this.points,
+    this.floorId = '',
+    this.level = 0,
   });
 
   factory GraphRegion.fromJson(Map<String, dynamic> json) {
@@ -102,6 +108,8 @@ class GraphRegion {
       name: (json['name'] ?? '').toString(),
       kind: (json['kind'] ?? 'region').toString(),
       points: points,
+      floorId: (json['floorId'] ?? '').toString(),
+      level: (json['level'] as num?)?.toInt() ?? 0,
     );
   }
 }
