@@ -273,10 +273,23 @@ class _CapturePageState extends State<CapturePage> {
     }
     List<Map<String, dynamic>> stairs = [];
     String? loadError;
-    try {
-      stairs = await ApiService.getBuildingStairs(buildingId);
-    } catch (e) {
-      loadError = e.toString();
+    var fromCache = false;
+    if (await LocalStore().ensureConnectivity()) {
+      try {
+        stairs = await ApiService.getBuildingStairs(buildingId);
+      } catch (e) {
+        if (ApiService.isOfflineError(e)) {
+          LocalStore().markOffline();
+          stairs = await _cachedStairs(buildingId);
+          fromCache = true;
+        } else {
+          loadError = e.toString();
+        }
+      }
+    } else {
+      // 离线：从本地缓存的路网推导已有楼梯，不等待网络超时。
+      stairs = await _cachedStairs(buildingId);
+      fromCache = true;
     }
     if (!mounted) return;
 
@@ -286,52 +299,57 @@ class _CapturePageState extends State<CapturePage> {
         title: const Text('连接楼梯到其他楼层'),
         content: SizedBox(
           width: double.maxFinite,
-          child: stairs.isEmpty && loadError == null
-              ? const Text('本楼还没有楼梯标记。新建后会在当前位置打一个点；'
-                  '之后在其他楼层录制时选择同一个楼梯，两个点就会连接起来。')
-              : ListView(
-                  shrinkWrap: true,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        '选择后会在当前位置标记一个点，并链接到该楼梯在其他楼层的点。',
-                        style: TextStyle(
-                            color: XunJiColors.subText, fontSize: 12),
-                      ),
-                    ),
-                    if (loadError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text('加载已有楼梯失败：$loadError',
-                            style: const TextStyle(
-                                color: Colors.red, fontSize: 12)),
-                      ),
-                    ...stairs.map((s) {
-                      final name = s['name'].toString();
-                      final floors = (s['floors'] as List? ?? [])
-                          .map((e) => '${e}层')
-                          .join('、');
-                      return ListTile(
-                        dense: true,
-                        title: Text(name),
-                        subtitle:
-                            floors.isEmpty ? null : Text('已在 $floors'),
-                        trailing: const Icon(Icons.link_rounded,
-                            color: XunJiColors.mint),
-                        onTap: () => Navigator.pop(context, name),
-                      );
-                    }),
-                    const Divider(),
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.add_rounded,
-                          color: XunJiColors.blue),
-                      title: const Text('新建楼梯…'),
-                      onTap: () => Navigator.pop(context, '__new__'),
-                    ),
-                  ],
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '选择后会在当前位置标记一个点，并链接到该楼梯在其他楼层的点。',
+                  style: TextStyle(color: XunJiColors.subText, fontSize: 12),
                 ),
+              ),
+              if (fromCache)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('离线模式：楼梯列表来自本地缓存',
+                      style: TextStyle(color: XunJiColors.blue, fontSize: 11)),
+                ),
+              if (loadError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('加载已有楼梯失败：$loadError',
+                      style: const TextStyle(color: Colors.red, fontSize: 12)),
+                ),
+              if (stairs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('本楼还没有楼梯标记，可点击下方「新建楼梯」；'
+                      '之后在其他楼层录制时选择同一个楼梯，两个点就会连接起来。'),
+                ),
+              ...stairs.map((s) {
+                final name = s['name'].toString();
+                final floors =
+                    (s['floors'] as List? ?? []).map((e) => '${e}层').join('、');
+                return ListTile(
+                  dense: true,
+                  title: Text(name),
+                  subtitle: floors.isEmpty ? null : Text('已在 $floors'),
+                  trailing:
+                      const Icon(Icons.link_rounded, color: XunJiColors.mint),
+                  onTap: () => Navigator.pop(context, name),
+                );
+              }),
+              const Divider(),
+              ListTile(
+                dense: true,
+                leading:
+                    const Icon(Icons.add_rounded, color: XunJiColors.blue),
+                title: const Text('新建楼梯…'),
+                onTap: () => Navigator.pop(context, '__new__'),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -350,6 +368,40 @@ class _CapturePageState extends State<CapturePage> {
       _addStairsMarker(picked);
       _showSnack('已打点，并链接到楼梯「$picked」在其他楼层的点');
     }
+  }
+
+  /// 从本地缓存的路网推导本栋楼已有楼梯（离线时使用）：
+  /// 优先读整栋缓存，否则合并各楼层的缓存图，按名称分组收集所在楼层。
+  Future<List<Map<String, dynamic>>> _cachedStairs(String buildingId) async {
+    final byName = <String, Set<int>>{};
+    void collect(Map<String, dynamic> raw) {
+      for (final n in raw['nodes'] as List? ?? const []) {
+        if (n is! Map || n['type'] != 'stairs') continue;
+        final name = (n['name'] ?? '').toString().trim();
+        if (name.isEmpty) continue;
+        final level = (n['level'] as num?)?.toInt() ?? 0;
+        byName.putIfAbsent(name, () => <int>{}).add(level);
+      }
+    }
+
+    final whole = await LocalStore().buildingGraphJson(buildingId);
+    if (whole != null) {
+      collect(whole);
+    } else {
+      for (final floor in _floors) {
+        final raw = await LocalStore().graphJson(floor.id);
+        if (raw != null) collect(raw);
+      }
+    }
+    final result = byName.entries
+        .map((e) => {
+              'name': e.key,
+              'floors': e.value.toList()..sort(),
+            })
+        .toList();
+    result
+        .sort((a, b) => (a['name'] as String).compareTo(b['name'] as String));
+    return result;
   }
 
   Future<void> _pickFromGallery() async {
