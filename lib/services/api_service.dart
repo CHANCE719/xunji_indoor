@@ -261,7 +261,7 @@ class ApiService {
     return FloorInfo.fromJson(_decodeObject(response));
   }
 
-  /// 本栋楼已有的楼梯标记：[{name, floors:[1,2]}]，用于跨楼层配对连接。
+  /// 本栋楼已有的楼梯：[{id, name, floors:[1,2]}]，用于跨楼层配对连接。
   static Future<List<Map<String, dynamic>>> getBuildingStairs(
       String buildingId) async {
     final response = await _get('/api/buildings/$buildingId/stairs');

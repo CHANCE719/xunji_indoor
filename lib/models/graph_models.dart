@@ -9,6 +9,9 @@ class GraphNode {
   final String type;
   final String name;
 
+  /// 同一物理楼梯在各楼层共用这个标识，用于跨层配对；名称只作展示。
+  final String? stairId;
+
   const GraphNode({
     required this.id,
     required this.floorId,
@@ -17,9 +20,11 @@ class GraphNode {
     required this.y,
     required this.type,
     required this.name,
+    this.stairId,
   });
 
   factory GraphNode.fromJson(Map<String, dynamic> json) {
+    final stairId = (json['stairId'] ?? '').toString().trim();
     return GraphNode(
       id: json['id'].toString(),
       floorId: json['floorId'].toString(),
@@ -28,6 +33,7 @@ class GraphNode {
       y: (json['y'] as num?)?.toDouble() ?? 0,
       type: (json['type'] ?? 'corridor').toString(),
       name: (json['name'] ?? '').toString(),
+      stairId: stairId.isEmpty ? null : stairId,
     );
   }
 }

@@ -245,7 +245,7 @@ class _CapturePageState extends State<CapturePage> {
     });
   }
 
-  void _addStairsMarker(String name) {
+  void _addStairsMarker(String name, {String? stairId}) {
     if (_hasMarkerName(name)) {
       _showSnack('标记点名称「$name」已存在，同一楼层内不能重名');
       return;
@@ -254,6 +254,7 @@ class _CapturePageState extends State<CapturePage> {
       _markers.add({
         'type': 'stairs',
         'name': name,
+        'stairId': stairId,
         'timestampSeconds':
             (_stopwatch.elapsedMilliseconds / 1000.0).toStringAsFixed(2),
       });
@@ -293,7 +294,7 @@ class _CapturePageState extends State<CapturePage> {
     }
     if (!mounted) return;
 
-    final picked = await showDialog<String>(
+    final picked = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('连接楼梯到其他楼层'),
@@ -337,7 +338,8 @@ class _CapturePageState extends State<CapturePage> {
                   subtitle: floors.isEmpty ? null : Text('已在 $floors'),
                   trailing:
                       const Icon(Icons.link_rounded, color: MijiColors.mint),
-                  onTap: () => Navigator.pop(context, name),
+                  onTap: () =>
+                      Navigator.pop(context, {'name': name, 'id': s['id']}),
                 );
               }),
               const Divider(),
@@ -346,7 +348,7 @@ class _CapturePageState extends State<CapturePage> {
                 leading:
                     const Icon(Icons.add_rounded, color: MijiColors.blue),
                 title: const Text('新建楼梯…'),
-                onTap: () => Navigator.pop(context, '__new__'),
+                onTap: () => Navigator.pop(context, {'new': true}),
               ),
             ],
           ),
@@ -359,28 +361,46 @@ class _CapturePageState extends State<CapturePage> {
       ),
     );
     if (picked == null) return;
-    if (picked == '__new__') {
+    if (picked['new'] == true) {
       final name = await _promptMarkerName('楼梯');
       if (name == null || name.isEmpty) return;
       _addStairsMarker(name);
       _showSnack('已在当前位置打点，之后在其他楼层选择楼梯「$name」即可连成跨层通道');
     } else {
-      _addStairsMarker(picked);
-      _showSnack('已打点，并链接到楼梯「$picked」在其他楼层的点');
+      final name = picked['name'].toString();
+      final stairId = (picked['id'] ?? '').toString().trim();
+      _addStairsMarker(name, stairId: stairId.isEmpty ? null : stairId);
+      _showSnack('已打点，并链接到楼梯「$name」在其他楼层的点');
     }
   }
 
   /// 从本地缓存的路网推导本栋楼已有楼梯（离线时使用）：
-  /// 优先读整栋缓存，否则合并各楼层的缓存图，按名称分组收集所在楼层。
+  /// 优先读整栋缓存，否则合并各楼层的缓存图；按 stairId 分组，
+  /// 没有 stairId 的旧数据按名称分组，收集所在楼层。
   Future<List<Map<String, dynamic>>> _cachedStairs(String buildingId) async {
-    final byName = <String, Set<int>>{};
+    final groups = <String, Map<String, dynamic>>{};
     void collect(Map<String, dynamic> raw) {
       for (final n in raw['nodes'] as List? ?? const []) {
         if (n is! Map || n['type'] != 'stairs') continue;
         final name = (n['name'] ?? '').toString().trim();
-        if (name.isEmpty) continue;
+        final stairId = (n['stairId'] ?? '').toString().trim();
+        final key = stairId.isNotEmpty
+            ? 'id:$stairId'
+            : (name.isEmpty ? '' : 'name:${name.toLowerCase()}');
+        if (key.isEmpty) continue;
         final level = (n['level'] as num?)?.toInt() ?? 0;
-        byName.putIfAbsent(name, () => <int>{}).add(level);
+        final entry = groups.putIfAbsent(
+          key,
+          () => {
+            'id': stairId.isEmpty ? null : stairId,
+            'name': name,
+            'floors': <int>{},
+          },
+        );
+        if ((entry['name'] as String).isEmpty && name.isNotEmpty) {
+          entry['name'] = name;
+        }
+        (entry['floors'] as Set<int>).add(level);
       }
     }
 
@@ -393,10 +413,13 @@ class _CapturePageState extends State<CapturePage> {
         if (raw != null) collect(raw);
       }
     }
-    final result = byName.entries
-        .map((e) => {
-              'name': e.key,
-              'floors': e.value.toList()..sort(),
+    final result = groups.values
+        .map((entry) => {
+              'id': entry['id'],
+              'name': (entry['name'] as String).isEmpty
+                  ? '未命名楼梯'
+                  : entry['name'],
+              'floors': (entry['floors'] as Set<int>).toList()..sort(),
             })
         .toList();
     result

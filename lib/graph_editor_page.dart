@@ -456,6 +456,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                   'y': node.y,
                   'type': node.type,
                   'name': node.name,
+                  'stairId': node.stairId,
                 })
             .toList(),
         edges: _edges
