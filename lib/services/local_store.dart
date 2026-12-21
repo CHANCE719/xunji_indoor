@@ -172,6 +172,38 @@ class LocalStore {
     return Building.fromJson(item);
   }
 
+  /// 重命名建筑：在线重命名成功后同步本地缓存，本地待同步建筑直接改本地。
+  Future<void> renameBuilding(String buildingId, String name) async {
+    final list = await _readList(_buildingsKey);
+    for (final item in list) {
+      if (item['id'] == buildingId) item['name'] = name;
+    }
+    await _writeList(_buildingsKey, list);
+  }
+
+  /// 删除建筑及其楼层、路网缓存（服务器删除成功后或本地待同步建筑直接删除）。
+  Future<void> removeBuilding(String buildingId) async {
+    final buildings = await _readList(_buildingsKey);
+    buildings.removeWhere((e) => e['id'] == buildingId);
+    await _writeList(_buildingsKey, buildings);
+
+    final floors = await _readList(_floorsKey);
+    final floorIds = <String>[];
+    floors.removeWhere((e) {
+      if (e['buildingId'] != buildingId) return false;
+      floorIds.add(e['id'].toString());
+      return true;
+    });
+    await _writeList(_floorsKey, floors);
+
+    final prefs = await SharedPreferences.getInstance();
+    final ns = await cacheNamespace();
+    for (final id in floorIds) {
+      await prefs.remove('${ns}_$_graphPrefix$id');
+    }
+    await prefs.remove('${ns}_$_buildingGraphPrefix$buildingId');
+  }
+
   // ---------------- 楼层 ----------------
 
   Future<List<FloorInfo>> mergeServerFloors(
@@ -213,6 +245,40 @@ class LocalStore {
     all.add(item);
     await _writeList(_floorsKey, all);
     return FloorInfo.fromJson(item);
+  }
+
+  /// 重命名楼层 / 调整楼层号：同步本地缓存；楼层号变化会让整栋楼缓存失效。
+  Future<void> renameFloor(String floorId, {String? name, int? level}) async {
+    final floors = await _readList(_floorsKey);
+    String? buildingId;
+    for (final item in floors) {
+      if (item['id'] != floorId) continue;
+      buildingId = item['buildingId']?.toString();
+      if (name != null) item['name'] = name;
+      if (level != null) item['level'] = level;
+    }
+    await _writeList(_floorsKey, floors);
+    if (level == null || buildingId == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final ns = await cacheNamespace();
+    await prefs.remove('${ns}_$_buildingGraphPrefix$buildingId');
+  }
+
+  /// 删除楼层及其路网缓存；整栋楼路网缓存同时失效。
+  Future<void> removeFloor(String floorId) async {
+    final floors = await _readList(_floorsKey);
+    String? buildingId;
+    for (final item in floors) {
+      if (item['id'] == floorId) buildingId = item['buildingId']?.toString();
+    }
+    floors.removeWhere((e) => e['id'] == floorId);
+    await _writeList(_floorsKey, floors);
+    final prefs = await SharedPreferences.getInstance();
+    final ns = await cacheNamespace();
+    await prefs.remove('${ns}_$_graphPrefix$floorId');
+    if (buildingId != null) {
+      await prefs.remove('${ns}_$_buildingGraphPrefix$buildingId');
+    }
   }
 
   // ---------------- 路网缓存 ----------------

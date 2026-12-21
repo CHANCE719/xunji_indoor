@@ -434,6 +434,368 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// 重命名建筑。
+  Future<void> _renameBuilding(Building building) async {
+    final controller = TextEditingController(text: building.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('重命名建筑'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '建筑名称'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('保存')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty || name == building.name) return;
+    if (building.pending) {
+      await LocalStore().renameBuilding(building.id, name);
+      await _loadBuildings();
+      _showSnack('已重命名（本地待同步）');
+      return;
+    }
+    if (!await LocalStore().ensureConnectivity()) {
+      _showSnack('离线状态无法修改云端建筑，请联网后重试');
+      return;
+    }
+    try {
+      await ApiService.updateBuilding(building.id, name);
+      await LocalStore().renameBuilding(building.id, name);
+      await _loadBuildings(force: true);
+      _showSnack('已重命名为「$name」');
+    } catch (e) {
+      _showSnack('重命名失败：$e');
+    }
+  }
+
+  /// 删除建筑（连带楼层、路网、区域与分享码）。
+  Future<void> _deleteBuilding(Building building) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('删除「${building.name}」？'),
+        content: const Text('该建筑的楼层、路网、区域与分享码会一并删除，无法恢复。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: MijiColors.coral),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (building.pending) {
+      await LocalStore().removeBuilding(building.id);
+      await _loadBuildings();
+      _showSnack('已删除本地待同步建筑');
+      return;
+    }
+    if (!await LocalStore().ensureConnectivity()) {
+      _showSnack('离线状态无法删除云端建筑，请联网后重试');
+      return;
+    }
+    try {
+      await ApiService.deleteBuilding(building.id);
+      await LocalStore().removeBuilding(building.id);
+      await _loadBuildings(force: true);
+      _showSnack('已删除「${building.name}」');
+    } catch (e) {
+      _showSnack('删除失败：$e');
+    }
+  }
+
+  static String _floorStatusLabel(String status) {
+    switch (status) {
+      case 'ready':
+        return '可用';
+      case 'processing':
+        return '重建中';
+      case 'failed':
+        return '重建失败';
+      default:
+        return '空楼层';
+    }
+  }
+
+  /// 楼层管理：重命名 / 调整楼层号 / 删除楼层。
+  Future<void> _openFloorManager(Building building) async {
+    // 待同步建筑在服务器上还不存在，只能读本地缓存。
+    Future<List<FloorInfo>> fetchFloors() => building.pending
+        ? LocalStore().cachedFloors(building.id)
+        : LocalStore().loadFloors(building.id, force: true);
+
+    List<FloorInfo> floors;
+    try {
+      floors = await fetchFloors();
+    } catch (e) {
+      _showSnack('读取楼层失败：$e');
+      return;
+    }
+    if (!mounted) return;
+    var busy = false;
+    var changed = false;
+
+    Future<Map<String, Object>?> renameDialog(FloorInfo floor) async {
+      final nameController = TextEditingController(text: floor.name);
+      final levelController = TextEditingController(text: '${floor.level}');
+      String? error;
+      final result = await showDialog<Map<String, Object>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('重命名楼层'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: levelController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '楼层号（如 1、-1）',
+                    helperText: '楼层号参与跨层距离计算',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: '楼层名称'),
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(error!,
+                        style: const TextStyle(
+                            color: MijiColors.coral, fontSize: 12)),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('取消')),
+              FilledButton(
+                onPressed: () {
+                  final level = int.tryParse(levelController.text.trim());
+                  final name = nameController.text.trim();
+                  if (level == null) {
+                    setDialogState(() => error = '楼层号必须是整数');
+                    return;
+                  }
+                  if (name.isEmpty) {
+                    setDialogState(() => error = '楼层名称不能为空');
+                    return;
+                  }
+                  Navigator.pop(dialogContext, {'level': level, 'name': name});
+                },
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+        ),
+      );
+      nameController.dispose();
+      levelController.dispose();
+      return result;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          Future<void> refresh() async {
+            setDialogState(() => busy = true);
+            try {
+              floors = await fetchFloors();
+            } catch (_) {
+              // 刷新失败时保留当前列表，避免弹窗内容闪空。
+            }
+            setDialogState(() => busy = false);
+          }
+
+          Future<void> renameFloor(FloorInfo floor) async {
+            if (busy) return;
+            final result = await renameDialog(floor);
+            if (result == null) return;
+            final level = result['level'] as int;
+            final name = result['name'] as String;
+            if (level == floor.level && name == floor.name) return;
+            final local = floor.pending || building.pending;
+            if (!local && !await LocalStore().ensureConnectivity()) {
+              _showSnack('离线状态无法修改云端楼层，请联网后重试');
+              return;
+            }
+            setDialogState(() => busy = true);
+            try {
+              if (local) {
+                await LocalStore()
+                    .renameFloor(floor.id, name: name, level: level);
+              } else {
+                await ApiService.updateFloor(building.id, floor.id,
+                    name: name, level: level);
+                await LocalStore()
+                    .renameFloor(floor.id, name: name, level: level);
+              }
+              changed = true;
+              await refresh();
+              _showSnack('楼层已更新');
+            } catch (e) {
+              setDialogState(() => busy = false);
+              _showSnack('修改楼层失败：$e');
+            }
+          }
+
+          Future<void> deleteFloor(FloorInfo floor) async {
+            if (busy) return;
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (confirmContext) => AlertDialog(
+                title: Text('删除「${floor.level} 层 · ${floor.name}」？'),
+                content: const Text('该楼层的标记点、通道、区域会一并删除，无法恢复。'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(confirmContext, false),
+                      child: const Text('取消')),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: MijiColors.coral),
+                    onPressed: () => Navigator.pop(confirmContext, true),
+                    child: const Text('删除'),
+                  ),
+                ],
+              ),
+            );
+            if (ok != true) return;
+            final local = floor.pending || building.pending;
+            if (!local && !await LocalStore().ensureConnectivity()) {
+              _showSnack('离线状态无法删除云端楼层，请联网后重试');
+              return;
+            }
+            setDialogState(() => busy = true);
+            try {
+              if (!local) {
+                await ApiService.deleteFloor(building.id, floor.id);
+              }
+              await LocalStore().removeFloor(floor.id);
+              changed = true;
+              await refresh();
+              _showSnack('已删除该楼层');
+            } catch (e) {
+              setDialogState(() => busy = false);
+              _showSnack('删除楼层失败：$e');
+            }
+          }
+
+          return AlertDialog(
+            title: Text('楼层管理 · ${building.name}'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('可重命名楼层、修正楼层号，或删除整层路网。',
+                      style: TextStyle(
+                          color: MijiColors.subText,
+                          fontSize: 12,
+                          height: 1.4)),
+                  if (LocalStore().isOffline)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text('当前离线：仅能修改本地待同步的楼层',
+                          style: TextStyle(
+                              color: MijiColors.coral, fontSize: 12)),
+                    ),
+                  const SizedBox(height: 8),
+                  if (busy) const LinearProgressIndicator(minHeight: 2),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 340),
+                    child: SingleChildScrollView(
+                        child: floors.isEmpty
+                            ? const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 18),
+                                child: Text('该建筑还没有楼层',
+                                    style:
+                                        TextStyle(color: MijiColors.subText)),
+                              )
+                            : Column(
+                                children: [
+                                  for (final floor in floors)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      dense: true,
+                                      title: Text(
+                                          '${floor.level} 层 · ${floor.name}',
+                                          style: const TextStyle(
+                                              color: MijiColors.ink,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700)),
+                                      subtitle: Text(
+                                        '${floor.nodeCount} 个标记点 · '
+                                        '${floor.pending ? '待同步' : _floorStatusLabel(floor.status)}',
+                                        style: const TextStyle(
+                                            color: MijiColors.subText,
+                                            fontSize: 12),
+                                      ),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: '重命名',
+                                            icon: const Icon(
+                                                Icons.edit_rounded,
+                                                size: 20,
+                                                color: MijiColors.blue),
+                                            onPressed: busy
+                                                ? null
+                                                : () => renameFloor(floor),
+                                          ),
+                                          IconButton(
+                                            tooltip: '删除楼层',
+                                            icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 20,
+                                                color: MijiColors.coral),
+                                            onPressed: busy
+                                                ? null
+                                                : () => deleteFloor(floor),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('完成')),
+            ],
+          );
+        },
+      ),
+    );
+    if (changed) await _loadBuildings(force: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final userManager = context.watch<UserManager>();
@@ -822,11 +1184,31 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: '分享地图',
-                  icon: const Icon(Icons.ios_share_rounded,
-                      size: 20, color: MijiColors.subText),
-                  onPressed: () => _openShareDialog(building),
+                PopupMenuButton<String>(
+                  tooltip: '管理',
+                  icon: const Icon(Icons.more_horiz_rounded,
+                      color: MijiColors.subText),
+                  onSelected: (value) {
+                    if (value == 'share') {
+                      _openShareDialog(building);
+                    } else if (value == 'rename') {
+                      _renameBuilding(building);
+                    } else if (value == 'floors') {
+                      _openFloorManager(building);
+                    } else if (value == 'delete') {
+                      _deleteBuilding(building);
+                    }
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'share', child: Text('分享地图')),
+                    PopupMenuItem(value: 'rename', child: Text('重命名建筑')),
+                    PopupMenuItem(value: 'floors', child: Text('楼层管理')),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text('删除建筑',
+                          style: TextStyle(color: MijiColors.coral)),
+                    ),
+                  ],
                 ),
                 const Icon(Icons.chevron_right_rounded,
                     color: MijiColors.subText),

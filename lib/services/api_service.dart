@@ -245,6 +245,12 @@ class ApiService {
     _ensureSuccess(response);
   }
 
+  /// 重命名建筑（地图库管理）。
+  static Future<Building> updateBuilding(String id, String name) async {
+    final response = await _putJson('/api/buildings/$id', {'name': name});
+    return Building.fromJson(_decodeObject(response));
+  }
+
   static Future<List<FloorInfo>> getFloors(String buildingId) async {
     final response = await _get('/api/buildings/$buildingId/floors');
     return _decodeList(response)
@@ -259,6 +265,27 @@ class ApiService {
       'name': name,
     });
     return FloorInfo.fromJson(_decodeObject(response));
+  }
+
+  /// 重命名楼层 / 调整楼层号；只传需要修改的字段。
+  static Future<FloorInfo> updateFloor(
+    String buildingId,
+    String floorId, {
+    String? name,
+    int? level,
+  }) async {
+    final response =
+        await _putJson('/api/buildings/$buildingId/floors/$floorId', {
+      if (name != null) 'name': name,
+      if (level != null) 'level': level,
+    });
+    return FloorInfo.fromJson(_decodeObject(response));
+  }
+
+  static Future<void> deleteFloor(String buildingId, String floorId) async {
+    final response =
+        await _delete('/api/buildings/$buildingId/floors/$floorId');
+    _ensureSuccess(response);
   }
 
   /// 本栋楼已有的楼梯：[{id, name, floors:[1,2]}]，用于跨楼层配对连接。
