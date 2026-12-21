@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -334,10 +335,74 @@ class LocalStore {
         floors.where((e) => e['pending'] == true).length;
   }
 
+  // ---------------- 一键缓存整栋楼 ----------------
+
+  /// 一键缓存整栋楼：各层路网 + 整栋路网（3D 总览 / 离线路由的数据源）。
+  /// 返回成功缓存的楼层数；单层拉取失败不影响其他楼层。
+  Future<int> cacheBuilding(String buildingId) async {
+    final graph = await ApiService.getBuildingGraphJson(buildingId);
+    await saveBuildingGraphJson(buildingId, graph);
+
+    final floors = await ApiService.getFloors(buildingId);
+    await mergeServerFloors(buildingId, floors);
+    var cached = 0;
+    for (final floor in floors) {
+      try {
+        final raw = await ApiService.getGraphJson(floor.id);
+        await saveGraphJson(floor.id, raw);
+        cached++;
+      } catch (_) {
+        // 单层路网拉取失败时保留旧缓存，继续缓存其他楼层。
+      }
+    }
+    return cached;
+  }
+
+  // ---------------- 自动重试同步 ----------------
+
+  int _autoSyncFailures = 0;
+  DateTime? _lastAutoSyncAt;
+  bool _syncInFlight = false;
+
+  /// 有本地待同步数据且能连上服务器时自动上传。
+  /// 失败按 15s → 30s → 60s → 120s → 300s 退避，避免离线时反复打服务器；
+  /// 没有待同步数据或仍在退避窗口内时返回 null（调用方无需提示）。
+  Future<SyncResult?> autoSyncIfNeeded() async {
+    final pending = await pendingCount();
+    if (pending == 0) {
+      _autoSyncFailures = 0;
+      return null;
+    }
+    final shift = _autoSyncFailures > 4 ? 4 : _autoSyncFailures;
+    final cooldown = math.min(300, 15 * (1 << shift));
+    final last = _lastAutoSyncAt;
+    if (last != null &&
+        DateTime.now().difference(last).inSeconds < cooldown) {
+      return null;
+    }
+    _lastAutoSyncAt = DateTime.now();
+    if (!await ensureConnectivity(force: true)) {
+      _autoSyncFailures = math.min(_autoSyncFailures + 1, 5);
+      return null;
+    }
+    final result = await syncPending();
+    if (result.error == null) {
+      _autoSyncFailures = 0;
+    } else {
+      _autoSyncFailures = math.min(_autoSyncFailures + 1, 5);
+    }
+    return result;
+  }
+
   /// 把本地待同步的建筑/楼层推送到云端，并替换所有本地引用
   /// （楼层所属建筑、暂存视频里的建筑/楼层 id）。
   /// 每成功一条立即落盘，避免中途断网导致重复创建。
   Future<SyncResult> syncPending() async {
+    // 自动重试与手动同步可能同时触发，避免重复上传同一批数据。
+    if (_syncInFlight) {
+      return SyncResult(0, await pendingCount(), '同步正在进行中');
+    }
+    _syncInFlight = true;
     var synced = 0;
     try {
       // 1) 先同步建筑（楼层依赖建筑的真实 id）。
@@ -377,6 +442,8 @@ class LocalStore {
     } catch (e) {
       final remaining = await pendingCount();
       return SyncResult(synced, remaining, e.toString());
+    } finally {
+      _syncInFlight = false;
     }
   }
 }

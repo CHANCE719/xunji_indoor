@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -27,7 +29,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _healthLoading = true;
   String? _healthError;
   Map<String, dynamic>? _health;
@@ -38,13 +40,37 @@ class _HomePageState extends State<HomePage> {
   bool _offline = false;
   bool _syncing = false;
 
+  /// 本地待同步条目数与已缓存整栋路网的建筑，用于首页状态提示。
+  int _pendingCount = 0;
+  final Set<String> _cachedBuildingIds = {};
+
+  /// 自动重试同步的定时器（前台每 30 秒尝试一次，失败按退避等待）。
+  Timer? _autoSyncTimer;
+
   String? _lastUserId;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadHealth();
     _loadBuildings();
+    _autoSyncTimer =
+        Timer.periodic(const Duration(seconds: 30), (_) => _autoSync());
+    _autoSync();
+  }
+
+  @override
+  void dispose() {
+    _autoSyncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 从后台回到前台时补一次自动重试同步。
+    if (state == AppLifecycleState.resumed) _autoSync();
   }
 
   @override
@@ -89,9 +115,21 @@ class _HomePageState extends State<HomePage> {
           Provider.of<UserManager>(context, listen: false).currentUser?.id;
       final buildings =
           await LocalStore().loadBuildings(userId: userId, force: force);
+      final pending = await LocalStore().pendingCount();
+      final cached = <String>{};
+      for (final building in buildings) {
+        if (building.pending) continue;
+        if (await LocalStore().buildingGraphJson(building.id) != null) {
+          cached.add(building.id);
+        }
+      }
       if (!mounted) return;
       setState(() {
         _buildings = buildings;
+        _pendingCount = pending;
+        _cachedBuildingIds
+          ..clear()
+          ..addAll(cached);
         _buildingsLoading = false;
         _offline = LocalStore().isOffline;
       });
@@ -102,6 +140,27 @@ class _HomePageState extends State<HomePage> {
         _buildingsLoading = false;
       });
     }
+  }
+
+  /// 自动重试同步：只在成功上传时给提示，避免离线时反复打扰。
+  Future<void> _autoSync() async {
+    if (!mounted || _syncing) return;
+    final result = await LocalStore().autoSyncIfNeeded();
+    if (!mounted) return;
+    if (result == null) {
+      // 无待同步数据，或在退避等待中：只顺手刷新待同步数量。
+      final pending = await LocalStore().pendingCount();
+      if (mounted && pending != _pendingCount) {
+        setState(() => _pendingCount = pending);
+      }
+      return;
+    }
+    if (result.synced == 0) {
+      setState(() => _pendingCount = result.remaining);
+      return;
+    }
+    await _refreshAll();
+    _showSnack('已自动同步 ${result.synced} 项本地数据');
   }
 
   /// 云端同步：把离线新建的建筑/楼层推送到服务器，再刷新本地缓存。
@@ -131,6 +190,27 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _refreshAll() async {
     await Future.wait([_loadHealth(), _loadBuildings(force: true)]);
+  }
+
+  /// 一键缓存整栋楼：各层路网 + 整栋路网写本地，之后离线也能看地图与 3D 总览。
+  Future<void> _cacheBuildingOffline(Building building) async {
+    if (building.pending) {
+      _showSnack('该建筑还未同步到服务器，请先点「云端同步」再缓存');
+      return;
+    }
+    if (!await LocalStore().ensureConnectivity(force: true)) {
+      _showSnack('离线状态无法缓存，请连接服务器后重试');
+      return;
+    }
+    _showSnack('正在缓存「${building.name}」的楼层与路网…');
+    try {
+      final floors = await LocalStore().cacheBuilding(building.id);
+      await _loadBuildings();
+      if (!mounted) return;
+      _showSnack('已缓存「${building.name}」$floors 层路网，离线可看地图与 3D 总览');
+    } catch (e) {
+      _showSnack('缓存失败：$e');
+    }
   }
 
   void _showSnack(String message) {
@@ -1008,6 +1088,13 @@ class _HomePageState extends State<HomePage> {
             ],
           ],
           const SizedBox(height: 6),
+          if (_pendingCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('$_pendingCount 项本地数据待同步，联网后会自动重试',
+                  style:
+                      const TextStyle(color: MijiColors.coral, fontSize: 12)),
+            ),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -1165,7 +1252,9 @@ class _HomePageState extends State<HomePage> {
                               fontSize: 16,
                               fontWeight: FontWeight.w900)),
                       const SizedBox(height: 4),
-                      Text('${building.floorCount} 个楼层',
+                      Text(
+                          '${building.floorCount} 个楼层'
+                          '${_cachedBuildingIds.contains(building.id) ? ' · 已缓存' : ''}',
                           style: const TextStyle(
                               color: MijiColors.subText, fontSize: 13)),
                       if (building.pending)
@@ -1195,6 +1284,8 @@ class _HomePageState extends State<HomePage> {
                       _renameBuilding(building);
                     } else if (value == 'floors') {
                       _openFloorManager(building);
+                    } else if (value == 'cache') {
+                      _cacheBuildingOffline(building);
                     } else if (value == 'delete') {
                       _deleteBuilding(building);
                     }
@@ -1203,6 +1294,8 @@ class _HomePageState extends State<HomePage> {
                     PopupMenuItem(value: 'share', child: Text('分享地图')),
                     PopupMenuItem(value: 'rename', child: Text('重命名建筑')),
                     PopupMenuItem(value: 'floors', child: Text('楼层管理')),
+                    PopupMenuItem(
+                        value: 'cache', child: Text('缓存离线地图')),
                     PopupMenuItem(
                       value: 'delete',
                       child: Text('删除建筑',
