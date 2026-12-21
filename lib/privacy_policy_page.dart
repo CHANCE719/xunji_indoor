@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class PrivacyPolicyPage extends StatelessWidget {
   const PrivacyPolicyPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '隐私政策',
       subtitle: '了解我们如何保护您的隐私',
       child: SingleChildScrollView(
@@ -16,7 +16,7 @@ class PrivacyPolicyPage extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               '生效日期：2026年2月2日',
-              style: TextStyle(color: XunJiColors.subText, fontSize: 14),
+              style: TextStyle(color: MijiColors.subText, fontSize: 14),
             ),
             const SizedBox(height: 24),
             FrostCard(
@@ -27,14 +27,14 @@ class PrivacyPolicyPage extends StatelessWidget {
                 children: [
                   const Text('重要提示',
                       style: TextStyle(
-                          color: XunJiColors.ink,
+                          color: MijiColors.ink,
                           fontSize: 16,
                           fontWeight: FontWeight.w900)),
                   const SizedBox(height: 8),
                   const Text(
-                    '欢迎使用寻迹应用（以下简称"我们"）。本隐私政策旨在向您说明我们如何收集、使用、存储和保护您的个人信息。使用我们的服务即表示您同意本政策的条款。',
+                    '欢迎使用觅迹应用（以下简称"我们"）。本隐私政策旨在向您说明我们如何收集、使用、存储和保护您的个人信息。使用我们的服务即表示您同意本政策的条款。',
                     style: TextStyle(
-                        color: XunJiColors.text, fontSize: 14, height: 1.6),
+                        color: MijiColors.text, fontSize: 14, height: 1.6),
                   ),
                 ],
               ),
@@ -105,11 +105,11 @@ class PrivacyPolicyPage extends StatelessWidget {
                 children: [
                   const Row(children: [
                     Icon(Icons.security_rounded,
-                        color: XunJiColors.blue, size: 20),
+                        color: MijiColors.blue, size: 20),
                     SizedBox(width: 8),
                     Text('隐私保护承诺',
                         style: TextStyle(
-                            color: XunJiColors.ink,
+                            color: MijiColors.ink,
                             fontSize: 14,
                             fontWeight: FontWeight.w900)),
                   ]),
@@ -117,7 +117,7 @@ class PrivacyPolicyPage extends StatelessWidget {
                   const Text(
                     '我们重视您的隐私，并致力于保护您的个人信息安全。本隐私政策将根据法律法规的变化和我们的业务实践进行更新。使用我们的服务即表示您同意本政策的条款。',
                     style: TextStyle(
-                        color: XunJiColors.text, fontSize: 14, height: 1.6),
+                        color: MijiColors.text, fontSize: 14, height: 1.6),
                   ),
                 ],
               ),
@@ -129,13 +129,13 @@ class PrivacyPolicyPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('版权所有 © 2026 寻迹',
+                  const Text('版权所有 © 2026 觅迹',
                       style:
-                          TextStyle(color: XunJiColors.subText, fontSize: 12)),
+                          TextStyle(color: MijiColors.subText, fontSize: 12)),
                   const SizedBox(height: 4),
                   const Text('保留所有权利',
                       style:
-                          TextStyle(color: XunJiColors.subText, fontSize: 12)),
+                          TextStyle(color: MijiColors.subText, fontSize: 12)),
                 ],
               ),
             ),
@@ -156,20 +156,20 @@ class PrivacyPolicyPage extends StatelessWidget {
         children: [
           Text(title,
               style: const TextStyle(
-                  color: XunJiColors.ink,
+                  color: MijiColors.ink,
                   fontSize: 18,
                   fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
           Text(description,
               style: const TextStyle(
-                  color: XunJiColors.text, fontSize: 14, height: 1.5)),
+                  color: MijiColors.text, fontSize: 14, height: 1.5)),
           if (items.isNotEmpty) ...[
             const SizedBox(height: 12),
             ...items.map((item) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(item,
                       style: const TextStyle(
-                          color: XunJiColors.subText,
+                          color: MijiColors.subText,
                           fontSize: 14,
                           height: 1.6)),
                 )),

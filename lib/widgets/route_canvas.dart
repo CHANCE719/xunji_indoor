@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/graph_models.dart';
-import '../xunji_visual_system.dart';
+import '../miji_visual_system.dart';
 
 class RouteCanvas extends StatelessWidget {
   final FloorGraph graph;
@@ -227,7 +227,7 @@ class _GraphPainter extends CustomPainter {
         if (from == null || to == null) continue;
         final paint = edge.kind == 'stairs'
             ? (Paint()
-              ..color = XunJiColors.purple.withOpacity(.7)
+              ..color = MijiColors.purple.withOpacity(.7)
               ..strokeWidth = 3
               ..strokeCap = StrokeCap.round)
             : edgePaint;
@@ -279,7 +279,7 @@ class _GraphPainter extends CustomPainter {
         canvas.drawPath(
           path,
           Paint()
-            ..color = XunJiColors.blue
+            ..color = MijiColors.blue
             ..style = PaintingStyle.stroke
             ..strokeWidth = 5
             ..strokeCap = StrokeCap.round
@@ -299,16 +299,16 @@ class _GraphPainter extends CustomPainter {
       Color color;
       switch (node.type) {
         case 'door':
-          color = XunJiColors.coral;
+          color = MijiColors.coral;
           break;
         case 'stairs':
-          color = XunJiColors.purple;
+          color = MijiColors.purple;
           break;
         case 'manual':
           color = const Color(0xFFFFC857);
           break;
         default:
-          color = XunJiColors.blue;
+          color = MijiColors.blue;
       }
       final isStart = node.id == startNodeId;
       final isEnd = node.id == endNodeId;
@@ -326,7 +326,7 @@ class _GraphPainter extends CustomPainter {
           center,
           radius + 8,
           Paint()
-            ..color = XunJiColors.blue
+            ..color = MijiColors.blue
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.5,
         );
@@ -337,9 +337,9 @@ class _GraphPainter extends CustomPainter {
         radius,
         Paint()
           ..color = isStart
-              ? XunJiColors.mint
+              ? MijiColors.mint
               : isEnd
-                  ? XunJiColors.coral
+                  ? MijiColors.coral
                   : color,
       );
       if (node.name.isNotEmpty) {
@@ -355,9 +355,9 @@ class _GraphPainter extends CustomPainter {
       if (region.points.length < 3) continue;
       final path = _pathFromWorld(region.points)..close();
       final color = switch (region.kind) {
-        'room' => XunJiColors.blue,
-        'obstacle' => XunJiColors.coral,
-        _ => XunJiColors.mint,
+        'room' => MijiColors.blue,
+        'obstacle' => MijiColors.coral,
+        _ => MijiColors.mint,
       };
       canvas.drawPath(
         path,
@@ -478,18 +478,18 @@ class _GraphPainter extends CustomPainter {
     canvas.drawCircle(
       center,
       radius,
-      Paint()..color = XunJiColors.blue.withOpacity(.12),
+      Paint()..color = MijiColors.blue.withOpacity(.12),
     );
     canvas.drawCircle(
       center,
       radius,
       Paint()
-        ..color = XunJiColors.blue.withOpacity(.55)
+        ..color = MijiColors.blue.withOpacity(.55)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6,
     );
     canvas.drawCircle(center, 11, Paint()..color = Colors.white);
-    canvas.drawCircle(center, 8, Paint()..color = XunJiColors.blue);
+    canvas.drawCircle(center, 8, Paint()..color = MijiColors.blue);
     canvas.drawCircle(center, 2.8, Paint()..color = Colors.white);
     _drawLabel(canvas, center, '估计位置', true);
   }
@@ -568,7 +568,7 @@ class _GraphPainter extends CustomPainter {
       text: TextSpan(
         text: text,
         style: TextStyle(
-          color: emphasized ? XunJiColors.ink : XunJiColors.subText,
+          color: emphasized ? MijiColors.ink : MijiColors.subText,
           fontSize: 10,
           fontWeight: emphasized ? FontWeight.w800 : FontWeight.w600,
         ),
@@ -645,9 +645,9 @@ class RouteCanvasLegend extends StatelessWidget {
             width: 12,
             height: 12,
             decoration: BoxDecoration(
-              color: XunJiColors.mint.withOpacity(.2),
+              color: MijiColors.mint.withOpacity(.2),
               border: Border.all(
-                  color: XunJiColors.mint.withOpacity(.7)),
+                  color: MijiColors.mint.withOpacity(.7)),
               borderRadius: BorderRadius.circular(3),
             ),
           ),
@@ -677,12 +677,12 @@ class RouteCanvasLegend extends StatelessWidget {
             width: 11,
             height: 11,
             decoration: BoxDecoration(
-              color: XunJiColors.blue,
+              color: MijiColors.blue,
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: 2),
               boxShadow: [
                 BoxShadow(
-                  color: XunJiColors.blue.withOpacity(.3),
+                  color: MijiColors.blue.withOpacity(.3),
                   blurRadius: 4,
                 ),
               ],
@@ -698,7 +698,7 @@ class RouteCanvasLegend extends StatelessWidget {
           width: 9,
           height: 9,
           decoration: const BoxDecoration(
-            color: XunJiColors.blue,
+            color: MijiColors.blue,
             shape: BoxShape.circle,
           ),
         ),
@@ -711,7 +711,7 @@ class RouteCanvasLegend extends StatelessWidget {
           width: 5,
           height: 5,
           decoration: const BoxDecoration(
-            color: XunJiColors.blue,
+            color: MijiColors.blue,
             shape: BoxShape.circle,
           ),
         ),
@@ -744,7 +744,7 @@ class RouteCanvasLegend extends StatelessWidget {
           label,
           style: const TextStyle(
             fontSize: 11,
-            color: XunJiColors.subText,
+            color: MijiColors.subText,
             fontWeight: FontWeight.w600,
           ),
         ),

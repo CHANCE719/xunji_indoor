@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class HistoryManager {
-  static const String _historyKey = 'xunji_history_items';
+  static const String _historyKey = 'miji_history_items';
   static final HistoryManager _instance = HistoryManager._internal();
 
   factory HistoryManager() => _instance;

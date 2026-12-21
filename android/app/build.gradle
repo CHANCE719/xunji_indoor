@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace "com.xunji.indoor"
+    namespace "com.miji.indoor"
     compileSdk 36
 
     compileOptions {
@@ -22,7 +22,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.xunji.indoor"
+        applicationId "com.miji.indoor"
         minSdkVersion flutter.minSdkVersion
         targetSdkVersion 36
         versionCode 1

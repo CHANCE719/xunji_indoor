@@ -7,7 +7,7 @@ import 'models/building.dart';
 import 'services/api_service.dart';
 import 'services/local_store.dart';
 import 'user_manager.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class HomePage extends StatefulWidget {
   final VoidCallback onOpenNavigation;
@@ -176,7 +176,7 @@ class _HomePageState extends State<HomePage> {
                     '就会复制一份到他的地图库：含楼层、路网、区域与 3D 总览'
                     '（扫描范围/通道/区域），不含点云文件，导入后可以直接导航。',
                     style: TextStyle(
-                        color: XunJiColors.subText, fontSize: 13, height: 1.5),
+                        color: MijiColors.subText, fontSize: 13, height: 1.5),
                   ),
                   const SizedBox(height: 16),
                   if (hasCode)
@@ -185,7 +185,7 @@ class _HomePageState extends State<HomePage> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 18),
                       decoration: BoxDecoration(
-                        color: XunJiColors.blue.withOpacity(.08),
+                        color: MijiColors.blue.withOpacity(.08),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
@@ -193,7 +193,7 @@ class _HomePageState extends State<HomePage> {
                           SelectableText(
                             code,
                             style: const TextStyle(
-                              color: XunJiColors.blue,
+                              color: MijiColors.blue,
                               fontSize: 30,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 6,
@@ -202,18 +202,18 @@ class _HomePageState extends State<HomePage> {
                           const SizedBox(height: 6),
                           Text('已被导入 ${share?['importCount'] ?? 0} 次',
                               style: const TextStyle(
-                                  color: XunJiColors.subText, fontSize: 12)),
+                                  color: MijiColors.subText, fontSize: 12)),
                         ],
                       ),
                     )
                   else if (error == null)
                     const Text('还没有分享码，点击下方「生成分享码」创建。',
-                        style: TextStyle(color: XunJiColors.subText)),
+                        style: TextStyle(color: MijiColors.subText)),
                   if (error != null) ...[
                     const SizedBox(height: 10),
                     Text(error!,
                         style: const TextStyle(
-                            color: XunJiColors.coral, fontSize: 12)),
+                            color: MijiColors.coral, fontSize: 12)),
                   ],
                 ],
               ),
@@ -241,7 +241,7 @@ class _HomePageState extends State<HomePage> {
                     }
                   },
                   child: const Text('撤销分享',
-                      style: TextStyle(color: XunJiColors.coral)),
+                      style: TextStyle(color: MijiColors.coral)),
                 ),
               if (!hasCode)
                 TextButton(
@@ -338,7 +338,7 @@ class _HomePageState extends State<HomePage> {
                   const Text(
                     '输入对方提供的 8 位分享码，导入后会复制一份到你的地图库。',
                     style: TextStyle(
-                        color: XunJiColors.subText, fontSize: 13, height: 1.5),
+                        color: MijiColors.subText, fontSize: 13, height: 1.5),
                   ),
                   const SizedBox(height: 14),
                   TextField(
@@ -366,7 +366,7 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(height: 12),
                     Text(error!,
                         style: const TextStyle(
-                            color: XunJiColors.coral, fontSize: 12)),
+                            color: MijiColors.coral, fontSize: 12)),
                   ],
                   if (preview != null) ...[
                     const SizedBox(height: 14),
@@ -374,7 +374,7 @@ class _HomePageState extends State<HomePage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: XunJiColors.mint.withOpacity(.10),
+                        color: MijiColors.mint.withOpacity(.10),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Column(
@@ -383,7 +383,7 @@ class _HomePageState extends State<HomePage> {
                           Text(
                             preview!['name']?.toString() ?? '未命名建筑',
                             style: const TextStyle(
-                                color: XunJiColors.ink,
+                                color: MijiColors.ink,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w900),
                           ),
@@ -393,17 +393,17 @@ class _HomePageState extends State<HomePage> {
                             '${preview!['nodeCount'] ?? 0} 个标记点 · '
                             '${preview!['edgeCount'] ?? 0} 条通道',
                             style: const TextStyle(
-                                color: XunJiColors.subText, fontSize: 12),
+                                color: MijiColors.subText, fontSize: 12),
                           ),
                           const SizedBox(height: 4),
                           Text('分享者：${preview!['ownerName'] ?? '未知'}',
                               style: const TextStyle(
-                                  color: XunJiColors.subText, fontSize: 12)),
+                                  color: MijiColors.subText, fontSize: 12)),
                           if (preview!['isSelf'] == true) ...[
                             const SizedBox(height: 6),
                             const Text('这是你自己分享的建筑，导入会生成一份副本',
                                 style: TextStyle(
-                                    color: XunJiColors.coral, fontSize: 12)),
+                                    color: MijiColors.coral, fontSize: 12)),
                           ],
                         ],
                       ),
@@ -453,11 +453,11 @@ class _HomePageState extends State<HomePage> {
                     height: 48,
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                          colors: [XunJiColors.cyan, XunJiColors.blue]),
+                          colors: [MijiColors.cyan, MijiColors.blue]),
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
-                          color: XunJiColors.blue.withOpacity(.25),
+                          color: MijiColors.blue.withOpacity(.25),
                           blurRadius: 14,
                           offset: const Offset(0, 6),
                         ),
@@ -468,20 +468,20 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
-                    child: Text('寻迹',
+                    child: Text('觅迹',
                         style: TextStyle(
-                            color: XunJiColors.ink,
+                            color: MijiColors.ink,
                             fontSize: 34,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -1)),
                   ),
-                  XunJiCircleIconButton(
+                  MijiCircleIconButton(
                     icon: Icons.smart_toy_rounded,
                     onTap: () =>
                         Navigator.pushNamed(context, '/assistant'),
                   ),
                   const SizedBox(width: 10),
-                  XunJiAvatar(
+                  MijiAvatar(
                     url: userManager.isLoggedIn
                         ? userManager.currentUser?.avatarUrl
                         : null,
@@ -492,7 +492,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 10),
               const Text('室内导航与空间重建',
                   style: TextStyle(
-                      color: XunJiColors.subText,
+                      color: MijiColors.subText,
                       fontSize: 16,
                       fontWeight: FontWeight.w600)),
               const SizedBox(height: 22),
@@ -501,22 +501,22 @@ class _HomePageState extends State<HomePage> {
               Row(
                 children: [
                   Expanded(
-                    child: XunJiFeatureCard(
+                    child: MijiFeatureCard(
                       title: '室内导航',
                       subtitle: '选择楼层\n计算路线',
                       icon: Icons.near_me_rounded,
-                      color: XunJiColors.blue,
-                      secondColor: XunJiColors.cyan,
+                      color: MijiColors.blue,
+                      secondColor: MijiColors.cyan,
                       onTap: widget.onOpenNavigation,
                     ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: XunJiFeatureCard(
+                    child: MijiFeatureCard(
                       title: '采集建图',
                       subtitle: '录制视频\n重建路网',
                       icon: Icons.videocam_rounded,
-                      color: XunJiColors.purple,
+                      color: MijiColors.purple,
                       secondColor: const Color(0xFFE9DEFF),
                       onTap: widget.onOpenCapture,
                     ),
@@ -524,7 +524,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
               const SizedBox(height: 22),
-              XunJiSectionHeader(
+              MijiSectionHeader(
                 title: '地图库',
                 trailing: '刷新',
                 onTrailing: _loadBuildings,
@@ -532,7 +532,7 @@ class _HomePageState extends State<HomePage> {
               if (_offline) ...[
                 const SizedBox(height: 8),
                 const Text('离线模式：地图库来自本地缓存，新建内容待云端同步',
-                    style: TextStyle(color: XunJiColors.coral, fontSize: 12)),
+                    style: TextStyle(color: MijiColors.coral, fontSize: 12)),
               ],
               const SizedBox(height: 12),
               _buildImportTile(),
@@ -549,10 +549,10 @@ class _HomePageState extends State<HomePage> {
   Widget _buildServerCard() {
     final connected = _health?['status'] == 'ok';
     final Color color = _healthError != null
-        ? XunJiColors.coral
+        ? MijiColors.coral
         : connected
-            ? XunJiColors.mint
-            : XunJiColors.subText;
+            ? MijiColors.mint
+            : MijiColors.subText;
 
     return FrostCard(
       padding: const EdgeInsets.all(16),
@@ -587,7 +587,7 @@ class _HomePageState extends State<HomePage> {
                               ? '服务器未连接'
                               : '服务器已连接',
                       style: const TextStyle(
-                          color: XunJiColors.ink,
+                          color: MijiColors.ink,
                           fontSize: 16,
                           fontWeight: FontWeight.w900),
                     ),
@@ -596,7 +596,7 @@ class _HomePageState extends State<HomePage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            color: XunJiColors.subText, fontSize: 12)),
+                            color: MijiColors.subText, fontSize: 12)),
                   ],
                 ),
               ),
@@ -617,7 +617,7 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 10),
             Text(_healthError!,
                 style:
-                    const TextStyle(color: XunJiColors.coral, fontSize: 12)),
+                    const TextStyle(color: MijiColors.coral, fontSize: 12)),
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerRight,
@@ -642,7 +642,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 8),
               Text(_health!['message'].toString(),
                   style: const TextStyle(
-                      color: XunJiColors.subText, fontSize: 12)),
+                      color: MijiColors.subText, fontSize: 12)),
             ],
           ],
           const SizedBox(height: 6),
@@ -660,7 +660,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _statusChip(String label, bool ok) {
-    final color = ok ? XunJiColors.mint : XunJiColors.coral;
+    final color = ok ? MijiColors.mint : MijiColors.coral;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -683,11 +683,11 @@ class _HomePageState extends State<HomePage> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: XunJiColors.mint.withOpacity(.12),
+              color: MijiColors.mint.withOpacity(.12),
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(Icons.qr_code_2_rounded,
-                color: XunJiColors.mint),
+                color: MijiColors.mint),
           ),
           const SizedBox(width: 12),
           const Expanded(
@@ -696,17 +696,17 @@ class _HomePageState extends State<HomePage> {
               children: [
                 Text('导入分享地图',
                     style: TextStyle(
-                        color: XunJiColors.ink,
+                        color: MijiColors.ink,
                         fontSize: 15,
                         fontWeight: FontWeight.w900)),
                 SizedBox(height: 2),
                 Text('输入他人的分享码，立即获得可用地图',
                     style:
-                        TextStyle(color: XunJiColors.subText, fontSize: 12)),
+                        TextStyle(color: MijiColors.subText, fontSize: 12)),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: XunJiColors.subText),
+          const Icon(Icons.chevron_right_rounded, color: MijiColors.subText),
         ],
       ),
     );
@@ -728,7 +728,7 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           children: [
             Text(_buildingsError!,
-                style: const TextStyle(color: XunJiColors.coral)),
+                style: const TextStyle(color: MijiColors.coral)),
             const SizedBox(height: 8),
             TextButton(onPressed: _loadBuildings, child: const Text('重试')),
           ],
@@ -740,19 +740,19 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           children: [
             const Icon(Icons.map_outlined,
-                size: 56, color: XunJiColors.blue),
+                size: 56, color: MijiColors.blue),
             const SizedBox(height: 10),
             const Text('暂无建筑地图',
                 style: TextStyle(
-                    color: XunJiColors.ink,
+                    color: MijiColors.ink,
                     fontSize: 18,
                     fontWeight: FontWeight.w900)),
             const SizedBox(height: 6),
             const Text('去“采集”页新建建筑并上传重建视频',
                 style:
-                    TextStyle(color: XunJiColors.subText, fontSize: 13)),
+                    TextStyle(color: MijiColors.subText, fontSize: 13)),
             const SizedBox(height: 12),
-            XunJiPrimaryButton(
+            MijiPrimaryButton(
               text: '去采集建图',
               icon: Icons.videocam_rounded,
               onPressed: widget.onOpenCapture,
@@ -786,11 +786,11 @@ class _HomePageState extends State<HomePage> {
                   width: 50,
                   height: 50,
                   decoration: BoxDecoration(
-                    color: XunJiColors.blue.withOpacity(.10),
+                    color: MijiColors.blue.withOpacity(.10),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: const Icon(Icons.apartment_rounded,
-                      color: XunJiColors.blue),
+                      color: MijiColors.blue),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -799,25 +799,25 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Text(building.name,
                           style: const TextStyle(
-                              color: XunJiColors.ink,
+                              color: MijiColors.ink,
                               fontSize: 16,
                               fontWeight: FontWeight.w900)),
                       const SizedBox(height: 4),
                       Text('${building.floorCount} 个楼层',
                           style: const TextStyle(
-                              color: XunJiColors.subText, fontSize: 13)),
+                              color: MijiColors.subText, fontSize: 13)),
                       if (building.pending)
                         Container(
                           margin: const EdgeInsets.only(top: 4),
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: XunJiColors.coral.withOpacity(.12),
+                            color: MijiColors.coral.withOpacity(.12),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Text('待同步',
                               style: TextStyle(
-                                  color: XunJiColors.coral, fontSize: 10)),
+                                  color: MijiColors.coral, fontSize: 10)),
                         ),
                     ],
                   ),
@@ -825,11 +825,11 @@ class _HomePageState extends State<HomePage> {
                 IconButton(
                   tooltip: '分享地图',
                   icon: const Icon(Icons.ios_share_rounded,
-                      size: 20, color: XunJiColors.subText),
+                      size: 20, color: MijiColors.subText),
                   onPressed: () => _openShareDialog(building),
                 ),
                 const Icon(Icons.chevron_right_rounded,
-                    color: XunJiColors.subText),
+                    color: MijiColors.subText),
               ],
             ),
           ),

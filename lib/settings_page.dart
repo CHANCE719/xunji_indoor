@@ -5,7 +5,7 @@ import 'config/api_config.dart';
 import 'services/api_service.dart';
 import 'services/history_manager.dart';
 import 'theme_manager.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -37,7 +37,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 10),
             const Text(
               '默认 http://192.168.31.30:8000；设备需与后端电脑在同一 Wi-Fi，模拟器也用这个局域网地址。',
-              style: TextStyle(color: XunJiColors.subText, fontSize: 12),
+              style: TextStyle(color: MijiColors.subText, fontSize: 12),
             ),
           ],
         ),
@@ -89,7 +89,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(health['message'].toString(),
                       style: const TextStyle(
-                          color: XunJiColors.subText, fontSize: 12)),
+                          color: MijiColors.subText, fontSize: 12)),
                 ),
             ],
           ),
@@ -117,11 +117,11 @@ class _SettingsPageState extends State<SettingsPage> {
           SizedBox(
               width: 70,
               child: Text(label,
-                  style: const TextStyle(color: XunJiColors.subText))),
+                  style: const TextStyle(color: MijiColors.subText))),
           Expanded(
             child: Text(value,
                 style: const TextStyle(
-                    color: XunJiColors.ink, fontWeight: FontWeight.w700)),
+                    color: MijiColors.ink, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -131,7 +131,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final themeManager = context.watch<ThemeManager>();
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '设置',
       subtitle: '服务器与应用偏好',
       child: ListView(
@@ -155,13 +155,13 @@ class _SettingsPageState extends State<SettingsPage> {
             SwitchListTile(
               value: themeManager.isDarkMode,
               onChanged: themeManager.toggleDarkMode,
-              activeColor: XunJiColors.blue,
+              activeColor: MijiColors.blue,
               title: const Text('深色模式',
                   style: TextStyle(
-                      color: XunJiColors.ink,
+                      color: MijiColors.ink,
                       fontWeight: FontWeight.w800)),
               subtitle: const Text('切换深色主题',
-                  style: TextStyle(color: XunJiColors.subText)),
+                  style: TextStyle(color: MijiColors.subText)),
             ),
           ]),
           const SizedBox(height: 16),
@@ -184,12 +184,12 @@ class _SettingsPageState extends State<SettingsPage> {
             _navTile(
               icon: Icons.info_rounded,
               title: '版本信息',
-              subtitle: '寻迹·室内导航 v1.0.0',
+              subtitle: '觅迹·室内导航 v1.0.0',
               onTap: () => showDialog<void>(
                 context: context,
                 builder: (context) => AlertDialog(
                   title: const Text('版本信息'),
-                  content: const Text('寻迹·室内导航 v1.0.0\nFlutter + FastAPI + SLAM3R'),
+                  content: const Text('觅迹·室内导航 v1.0.0\nFlutter + FastAPI + SLAM3R'),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(context),
@@ -215,7 +215,7 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
             child: Text(title,
                 style: const TextStyle(
-                    color: XunJiColors.ink,
+                    color: MijiColors.ink,
                     fontSize: 17,
                     fontWeight: FontWeight.w900)),
           ),
@@ -237,20 +237,20 @@ class _SettingsPageState extends State<SettingsPage> {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: XunJiColors.blue.withOpacity(.10),
+          color: MijiColors.blue.withOpacity(.10),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(icon, color: XunJiColors.blue),
+        child: Icon(icon, color: MijiColors.blue),
       ),
       title: Text(title,
           style: const TextStyle(
-              color: XunJiColors.ink, fontWeight: FontWeight.w800)),
+              color: MijiColors.ink, fontWeight: FontWeight.w800)),
       subtitle: Text(subtitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: XunJiColors.subText)),
+          style: const TextStyle(color: MijiColors.subText)),
       trailing: const Icon(Icons.chevron_right_rounded,
-          color: XunJiColors.subText),
+          color: MijiColors.subText),
     );
   }
 

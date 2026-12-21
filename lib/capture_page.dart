@@ -14,7 +14,7 @@ import 'services/local_store.dart';
 import 'services/stash_manager.dart';
 import 'stash_page.dart';
 import 'user_manager.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class CapturePage extends StatefulWidget {
   final VoidCallback? onUploaded;
@@ -306,14 +306,14 @@ class _CapturePageState extends State<CapturePage> {
                 padding: EdgeInsets.only(bottom: 8),
                 child: Text(
                   '选择后会在当前位置标记一个点，并链接到该楼梯在其他楼层的点。',
-                  style: TextStyle(color: XunJiColors.subText, fontSize: 12),
+                  style: TextStyle(color: MijiColors.subText, fontSize: 12),
                 ),
               ),
               if (fromCache)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 8),
                   child: Text('离线模式：楼梯列表来自本地缓存',
-                      style: TextStyle(color: XunJiColors.blue, fontSize: 11)),
+                      style: TextStyle(color: MijiColors.blue, fontSize: 11)),
                 ),
               if (loadError != null)
                 Padding(
@@ -336,7 +336,7 @@ class _CapturePageState extends State<CapturePage> {
                   title: Text(name),
                   subtitle: floors.isEmpty ? null : Text('已在 $floors'),
                   trailing:
-                      const Icon(Icons.link_rounded, color: XunJiColors.mint),
+                      const Icon(Icons.link_rounded, color: MijiColors.mint),
                   onTap: () => Navigator.pop(context, name),
                 );
               }),
@@ -344,7 +344,7 @@ class _CapturePageState extends State<CapturePage> {
               ListTile(
                 dense: true,
                 leading:
-                    const Icon(Icons.add_rounded, color: XunJiColors.blue),
+                    const Icon(Icons.add_rounded, color: MijiColors.blue),
                 title: const Text('新建楼梯…'),
                 onTap: () => Navigator.pop(context, '__new__'),
               ),
@@ -844,7 +844,7 @@ class _CapturePageState extends State<CapturePage> {
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '采集建图',
       subtitle: '录制视频并上传，后端生成点云与路网',
       showBack: widget.showBack,
@@ -879,7 +879,7 @@ class _CapturePageState extends State<CapturePage> {
               _buildVideoInfo(),
             ],
             const SizedBox(height: 14),
-            XunJiPrimaryButton(
+            MijiPrimaryButton(
               text: _uploading ? '上传/处理中...' : '上传并重建路网',
               icon: _uploading ? null : Icons.cloud_upload_rounded,
               onPressed: (_uploading ||
@@ -914,7 +914,7 @@ class _CapturePageState extends State<CapturePage> {
             const SizedBox(height: 6),
             const Text(
               '没网时先「存入暂存库」离线保存视频与标记；联网后打开「暂存库」载入，再上传建图',
-              style: TextStyle(color: XunJiColors.subText, fontSize: 11),
+              style: TextStyle(color: MijiColors.subText, fontSize: 11),
             ),
             if (_uploadError != null) ...[
               const SizedBox(height: 10),
@@ -943,16 +943,16 @@ class _CapturePageState extends State<CapturePage> {
               child: Text(
                 '离线模式：显示本地数据；新建建筑/楼层与录制都可用，'
                 '内容将在「云端同步」后上传；上传建图需联网',
-                style: TextStyle(color: XunJiColors.coral, fontSize: 11),
+                style: TextStyle(color: MijiColors.coral, fontSize: 11),
               ),
             ),
           Row(
             children: [
-              const Icon(Icons.apartment_rounded, color: XunJiColors.blue),
+              const Icon(Icons.apartment_rounded, color: MijiColors.blue),
               const SizedBox(width: 8),
               const Text('目标建筑与楼层',
                   style: TextStyle(
-                      color: XunJiColors.ink,
+                      color: MijiColors.ink,
                       fontWeight: FontWeight.w900)),
               const Spacer(),
               TextButton.icon(
@@ -969,7 +969,7 @@ class _CapturePageState extends State<CapturePage> {
           else if (_buildings.isEmpty)
             const Text('暂无建筑，请点击右上角“建筑”新建',
                 style:
-                    TextStyle(color: XunJiColors.subText, fontSize: 13))
+                    TextStyle(color: MijiColors.subText, fontSize: 13))
           else
             DropdownButtonHideUnderline(
               child: DropdownButton<String>(
@@ -992,11 +992,11 @@ class _CapturePageState extends State<CapturePage> {
           const Divider(height: 20),
           Row(
             children: [
-              const Icon(Icons.layers_rounded, color: XunJiColors.purple),
+              const Icon(Icons.layers_rounded, color: MijiColors.purple),
               const SizedBox(width: 8),
               const Text('楼层',
                   style: TextStyle(
-                      color: XunJiColors.ink,
+                      color: MijiColors.ink,
                       fontWeight: FontWeight.w900)),
               const Spacer(),
               TextButton.icon(
@@ -1013,7 +1013,7 @@ class _CapturePageState extends State<CapturePage> {
           else if (_floors.isEmpty)
             const Text('该建筑暂无楼层，请点击“楼层”新建',
                 style:
-                    TextStyle(color: XunJiColors.subText, fontSize: 13))
+                    TextStyle(color: MijiColors.subText, fontSize: 13))
           else
             DropdownButtonHideUnderline(
               child: DropdownButton<String>(
@@ -1179,7 +1179,7 @@ class _CapturePageState extends State<CapturePage> {
     return Row(
       children: [
         Expanded(
-          child: XunJiPrimaryButton(
+          child: MijiPrimaryButton(
             text: _recording ? '停止录制' : '开始录制',
             icon: _recording ? Icons.stop_rounded : Icons.fiber_manual_record,
             onPressed: _cameraInitializing || _cameraError != null
@@ -1195,12 +1195,12 @@ class _CapturePageState extends State<CapturePage> {
           child: const Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.video_library_rounded, color: XunJiColors.blue),
+              Icon(Icons.video_library_rounded, color: MijiColors.blue),
               SizedBox(height: 4),
               Text(
                 '选择视频',
                 style: TextStyle(
-                  color: XunJiColors.blue,
+                  color: MijiColors.blue,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                 ),
@@ -1214,10 +1214,10 @@ class _CapturePageState extends State<CapturePage> {
 
   Widget _buildMarkerControls() {
     final buttons = [
-      ('门', Icons.door_front_door_rounded, XunJiColors.coral, '门'),
-      ('楼梯', Icons.stairs_rounded, XunJiColors.purple, '楼梯'),
-      ('标记点', Icons.place_rounded, XunJiColors.blue, '标注点'),
-      ('楼层切换', Icons.swap_vert_rounded, XunJiColors.mint, '楼层切换'),
+      ('门', Icons.door_front_door_rounded, MijiColors.coral, '门'),
+      ('楼梯', Icons.stairs_rounded, MijiColors.purple, '楼梯'),
+      ('标记点', Icons.place_rounded, MijiColors.blue, '标注点'),
+      ('楼层切换', Icons.swap_vert_rounded, MijiColors.mint, '楼层切换'),
     ];
     return FrostCard(
       padding: const EdgeInsets.all(14),
@@ -1226,12 +1226,12 @@ class _CapturePageState extends State<CapturePage> {
         children: [
           const Text('采集标记（需在录制中）',
               style: TextStyle(
-                  color: XunJiColors.ink, fontWeight: FontWeight.w900)),
+                  color: MijiColors.ink, fontWeight: FontWeight.w900)),
           const SizedBox(height: 4),
           const Text(
             '「楼层切换」会在当前位置标记一个点，并链接到所选楼梯在其他楼层的点；'
             '同一楼层内标记点名称不能重复',
-            style: TextStyle(color: XunJiColors.subText, fontSize: 11),
+            style: TextStyle(color: MijiColors.subText, fontSize: 11),
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -1254,7 +1254,7 @@ class _CapturePageState extends State<CapturePage> {
                 icon: Icon(item.$2, size: 18, color: item.$3),
                 label: Text(item.$1),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: XunJiColors.ink,
+                  foregroundColor: MijiColors.ink,
                   side: BorderSide(color: item.$3.withOpacity(.5)),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
@@ -1275,7 +1275,7 @@ class _CapturePageState extends State<CapturePage> {
         children: [
           Text('已添加 ${_markers.length} 个标记',
               style: const TextStyle(
-                  color: XunJiColors.ink, fontWeight: FontWeight.w900)),
+                  color: MijiColors.ink, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
           ..._markers.asMap().entries.map((entry) {
             final index = entry.key;
@@ -1288,21 +1288,21 @@ class _CapturePageState extends State<CapturePage> {
                   width: 8,
                   height: 8,
                   decoration: const BoxDecoration(
-                      color: XunJiColors.blue, shape: BoxShape.circle),
+                      color: MijiColors.blue, shape: BoxShape.circle),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '${marker['name']} · ${_formatSeconds(seconds)}',
                     style: const TextStyle(
-                        color: XunJiColors.text, fontSize: 13),
+                        color: MijiColors.text, fontSize: 13),
                   ),
                 ),
                 IconButton(
                   onPressed: () =>
                       setState(() => _markers.removeAt(index)),
                   icon: const Icon(Icons.close_rounded,
-                      size: 18, color: XunJiColors.subText),
+                      size: 18, color: MijiColors.subText),
                 ),
               ],
             );
@@ -1318,7 +1318,7 @@ class _CapturePageState extends State<CapturePage> {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          const Icon(Icons.check_circle_rounded, color: XunJiColors.mint),
+          const Icon(Icons.check_circle_rounded, color: MijiColors.mint),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1328,7 +1328,7 @@ class _CapturePageState extends State<CapturePage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        color: XunJiColors.ink,
+                        color: MijiColors.ink,
                         fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text(
@@ -1336,7 +1336,7 @@ class _CapturePageState extends State<CapturePage> {
                         ? '手机录制，时长 ${_formatDuration(_elapsed)}'
                         : '来自相册，将自动识别语音标记',
                     style: const TextStyle(
-                        color: XunJiColors.subText, fontSize: 12)),
+                        color: MijiColors.subText, fontSize: 12)),
               ],
             ),
           ),
@@ -1350,7 +1350,7 @@ class _CapturePageState extends State<CapturePage> {
                       _jobId = null;
                     }),
             icon: const Icon(Icons.delete_outline_rounded,
-                color: XunJiColors.subText),
+                color: MijiColors.subText),
           ),
         ],
       ),
@@ -1362,12 +1362,12 @@ class _CapturePageState extends State<CapturePage> {
     final progress = (_job!['progress'] as num?)?.toInt() ?? 0;
     final message = (_job!['message'] ?? '').toString();
     final color = status == 'succeeded'
-        ? XunJiColors.mint
+        ? MijiColors.mint
         : status == 'failed'
-            ? XunJiColors.coral
+            ? MijiColors.coral
             : status == 'cancelled'
                 ? Colors.grey
-                : XunJiColors.blue;
+                : MijiColors.blue;
     final canCancel = _jobId != null &&
         (status == 'queued' || status == 'running') &&
         !_cancelling;
@@ -1382,7 +1382,7 @@ class _CapturePageState extends State<CapturePage> {
               const SizedBox(width: 8),
               Text('重建任务：${_jobStatusText(status)}',
                   style: const TextStyle(
-                      color: XunJiColors.ink,
+                      color: MijiColors.ink,
                       fontWeight: FontWeight.w900)),
               const Spacer(),
               if (canCancel || _cancelling) ...[
@@ -1393,9 +1393,9 @@ class _CapturePageState extends State<CapturePage> {
                     icon: const Icon(Icons.cancel_outlined, size: 16),
                     label: Text(_cancelling ? '取消中...' : '取消任务'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: XunJiColors.coral,
+                      foregroundColor: MijiColors.coral,
                       side: BorderSide(
-                          color: XunJiColors.coral.withOpacity(.5)),
+                          color: MijiColors.coral.withOpacity(.5)),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16)),
@@ -1417,7 +1417,7 @@ class _CapturePageState extends State<CapturePage> {
             child: LinearProgressIndicator(
               value: progress / 100,
               minHeight: 8,
-              backgroundColor: XunJiColors.blue.withOpacity(.12),
+              backgroundColor: MijiColors.blue.withOpacity(.12),
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
@@ -1425,7 +1425,7 @@ class _CapturePageState extends State<CapturePage> {
             const SizedBox(height: 8),
             Text(message,
                 style: const TextStyle(
-                    color: XunJiColors.subText, fontSize: 12)),
+                    color: MijiColors.subText, fontSize: 12)),
           ],
           if (_jobId != null) ...[
             const SizedBox(height: 6),
@@ -1433,7 +1433,7 @@ class _CapturePageState extends State<CapturePage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                    color: XunJiColors.subText, fontSize: 11)),
+                    color: MijiColors.subText, fontSize: 11)),
           ],
         ],
       ),
@@ -1445,11 +1445,11 @@ class _CapturePageState extends State<CapturePage> {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: XunJiColors.coral.withOpacity(.10),
+        color: MijiColors.coral.withOpacity(.10),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Text(message,
-          style: const TextStyle(color: XunJiColors.coral, fontSize: 12)),
+          style: const TextStyle(color: MijiColors.coral, fontSize: 12)),
     );
   }
 
@@ -1502,12 +1502,12 @@ class _RoundAction extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-                color: XunJiColors.blue.withOpacity(.15),
+                color: MijiColors.blue.withOpacity(.15),
                 blurRadius: 14,
                 offset: const Offset(0, 7)),
           ],
         ),
-        child: Icon(icon, color: XunJiColors.ink, size: 22),
+        child: Icon(icon, color: MijiColors.ink, size: 22),
       ),
     );
   }

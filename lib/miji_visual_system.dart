@@ -1,7 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 
-class XunJiColors {
+class MijiColors {
   static const ink = Color(0xFF0A2A5C);
   static const text = Color(0xFF163C73);
   static const subText = Color(0xFF6D86AA);
@@ -14,16 +14,16 @@ class XunJiColors {
   static const card = Color(0xEFFFFFFF);
 }
 
-enum XunJiBackgroundType {
+enum MijiBackgroundType {
   soft,
   competition,
 }
 
-class XunJiBackground extends StatelessWidget {
+class MijiBackground extends StatelessWidget {
   final Widget child;
-  final XunJiBackgroundType bgType;
-  const XunJiBackground(
-      {super.key, required this.child, this.bgType = XunJiBackgroundType.soft});
+  final MijiBackgroundType bgType;
+  const MijiBackground(
+      {super.key, required this.child, this.bgType = MijiBackgroundType.soft});
 
   @override
   Widget build(BuildContext context) {
@@ -95,15 +95,15 @@ class _SoftMapPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class XunJiScaffold extends StatelessWidget {
+class MijiScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget child;
   final bool showBack;
   final List<Widget>? actions;
   final EdgeInsetsGeometry padding;
-  final XunJiBackgroundType? bgType;
-  const XunJiScaffold({
+  final MijiBackgroundType? bgType;
+  const MijiScaffold({
     super.key,
     required this.title,
     this.subtitle,
@@ -119,15 +119,15 @@ class XunJiScaffold extends StatelessWidget {
     return Scaffold(
       extendBody: true,
       backgroundColor: Colors.transparent,
-      body: XunJiBackground(
-        bgType: bgType ?? XunJiBackgroundType.soft,
+      body: MijiBackground(
+        bgType: bgType ?? MijiBackgroundType.soft,
         child: SafeArea(
           child: Padding(
             padding: padding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                XunJiTopBar(
+                MijiTopBar(
                     title: title,
                     subtitle: subtitle,
                     showBack: showBack,
@@ -143,12 +143,12 @@ class XunJiScaffold extends StatelessWidget {
   }
 }
 
-class XunJiTopBar extends StatelessWidget {
+class MijiTopBar extends StatelessWidget {
   final String title;
   final String? subtitle;
   final bool showBack;
   final List<Widget>? actions;
-  const XunJiTopBar(
+  const MijiTopBar(
       {super.key,
       required this.title,
       this.subtitle,
@@ -161,7 +161,7 @@ class XunJiTopBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (showBack)
-          XunJiCircleIconButton(
+          MijiCircleIconButton(
               icon: Icons.arrow_back_ios_new_rounded,
               onTap: () => Navigator.maybePop(context)),
         if (showBack) const SizedBox(width: 12),
@@ -171,7 +171,7 @@ class XunJiTopBar extends StatelessWidget {
             children: [
               Text(title,
                   style: const TextStyle(
-                      color: XunJiColors.ink,
+                      color: MijiColors.ink,
                       fontSize: 29,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -.5)),
@@ -179,7 +179,7 @@ class XunJiTopBar extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(subtitle!,
                     style: const TextStyle(
-                        color: XunJiColors.subText,
+                        color: MijiColors.subText,
                         fontSize: 14,
                         fontWeight: FontWeight.w500)),
               ],
@@ -192,10 +192,10 @@ class XunJiTopBar extends StatelessWidget {
   }
 }
 
-class XunJiCircleIconButton extends StatelessWidget {
+class MijiCircleIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
-  const XunJiCircleIconButton({super.key, required this.icon, required this.onTap});
+  const MijiCircleIconButton({super.key, required this.icon, required this.onTap});
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -215,16 +215,16 @@ class XunJiCircleIconButton extends StatelessWidget {
                 offset: const Offset(0, 8))
           ],
         ),
-        child: Icon(icon, size: 18, color: XunJiColors.ink),
+        child: Icon(icon, size: 18, color: MijiColors.ink),
       ),
     );
   }
 }
 
-class XunJiAvatar extends StatelessWidget {
+class MijiAvatar extends StatelessWidget {
   final String? url;
   final VoidCallback? onTap;
-  const XunJiAvatar({super.key, this.url, this.onTap});
+  const MijiAvatar({super.key, this.url, this.onTap});
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -238,7 +238,7 @@ class XunJiAvatar extends StatelessWidget {
           border: Border.all(color: Colors.white, width: 3),
           boxShadow: [
             BoxShadow(
-                color: XunJiColors.blue.withOpacity(.25),
+                color: MijiColors.blue.withOpacity(.25),
                 blurRadius: 18,
                 offset: const Offset(0, 8))
           ],
@@ -247,19 +247,19 @@ class XunJiAvatar extends StatelessWidget {
               : DecorationImage(image: NetworkImage(url!), fit: BoxFit.cover),
         ),
         child: url == null
-            ? const Icon(Icons.person_rounded, color: XunJiColors.blue)
+            ? const Icon(Icons.person_rounded, color: MijiColors.blue)
             : null,
       ),
     );
   }
 }
 
-class XunJiSearchPill extends StatelessWidget {
+class MijiSearchPill extends StatelessWidget {
   final String hint;
   final VoidCallback? onTap;
   final TextEditingController? controller;
   final ValueChanged<String>? onSubmitted;
-  const XunJiSearchPill(
+  const MijiSearchPill(
       {super.key,
       this.hint = '搜索功能或内容',
       this.onTap,
@@ -269,21 +269,21 @@ class XunJiSearchPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final content = Row(
       children: [
-        const Icon(Icons.search_rounded, color: XunJiColors.ink, size: 22),
+        const Icon(Icons.search_rounded, color: MijiColors.ink, size: 22),
         const SizedBox(width: 10),
         Expanded(
           child: controller == null
               ? Text(hint,
                   style:
-                      const TextStyle(color: XunJiColors.subText, fontSize: 14))
+                      const TextStyle(color: MijiColors.subText, fontSize: 14))
               : TextField(
                   controller: controller,
                   onSubmitted: onSubmitted,
                   style: const TextStyle(
-                      color: XunJiColors.ink, fontWeight: FontWeight.w600),
+                      color: MijiColors.ink, fontWeight: FontWeight.w600),
                   decoration: InputDecoration.collapsed(
                       hintText: hint,
-                      hintStyle: const TextStyle(color: XunJiColors.subText)),
+                      hintStyle: const TextStyle(color: MijiColors.subText)),
                 ),
         ),
       ],
@@ -349,7 +349,7 @@ class FrostCard extends StatelessWidget {
   }
 }
 
-class XunJiFeatureCard extends StatelessWidget {
+class MijiFeatureCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final IconData icon;
@@ -357,7 +357,7 @@ class XunJiFeatureCard extends StatelessWidget {
   final Color? secondColor;
   final VoidCallback onTap;
   final bool large;
-  const XunJiFeatureCard({
+  const MijiFeatureCard({
     super.key,
     required this.title,
     required this.subtitle,
@@ -407,7 +407,7 @@ class XunJiFeatureCard extends StatelessWidget {
                 children: [
                   Text(title,
                       style: const TextStyle(
-                          color: XunJiColors.ink,
+                          color: MijiColors.ink,
                           fontSize: 23,
                           fontWeight: FontWeight.w900)),
                   const SizedBox(height: 7),
@@ -416,7 +416,7 @@ class XunJiFeatureCard extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            color: XunJiColors.subText,
+                            color: MijiColors.subText,
                             fontSize: 13.5,
                             height: 1.35,
                             fontWeight: FontWeight.w500)),
@@ -500,11 +500,11 @@ class _SoftIllustration extends StatelessWidget {
   }
 }
 
-class XunJiSectionHeader extends StatelessWidget {
+class MijiSectionHeader extends StatelessWidget {
   final String title;
   final String? trailing;
   final VoidCallback? onTrailing;
-  const XunJiSectionHeader(
+  const MijiSectionHeader(
       {super.key, required this.title, this.trailing, this.onTrailing});
   @override
   Widget build(BuildContext context) {
@@ -514,12 +514,12 @@ class XunJiSectionHeader extends StatelessWidget {
             width: 5,
             height: 22,
             decoration: BoxDecoration(
-                color: XunJiColors.blue,
+                color: MijiColors.blue,
                 borderRadius: BorderRadius.circular(8))),
         const SizedBox(width: 9),
         Text(title,
             style: const TextStyle(
-                color: XunJiColors.ink,
+                color: MijiColors.ink,
                 fontSize: 19,
                 fontWeight: FontWeight.w900)),
         const Spacer(),
@@ -528,7 +528,7 @@ class XunJiSectionHeader extends StatelessWidget {
               onTap: onTrailing,
               child: Text(trailing!,
                   style: const TextStyle(
-                      color: XunJiColors.subText,
+                      color: MijiColors.subText,
                       fontSize: 13,
                       fontWeight: FontWeight.w600))),
       ],
@@ -536,10 +536,10 @@ class XunJiSectionHeader extends StatelessWidget {
   }
 }
 
-class XunJiBottomBar extends StatelessWidget {
+class MijiBottomBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onSelected;
-  const XunJiBottomBar(
+  const MijiBottomBar(
       {super.key, required this.currentIndex, required this.onSelected});
   @override
   Widget build(BuildContext context) {
@@ -566,19 +566,19 @@ class XunJiBottomBar extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 9),
                   decoration: BoxDecoration(
                       color: active
-                          ? XunJiColors.blue.withOpacity(.12)
+                          ? MijiColors.blue.withOpacity(.12)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(22)),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(items[i].$1,
                         color:
-                            active ? XunJiColors.blue : const Color(0xFF93A8C8),
+                            active ? MijiColors.blue : const Color(0xFF93A8C8),
                         size: 23),
                     const SizedBox(height: 3),
                     Text(items[i].$2,
                         style: TextStyle(
                             color: active
-                                ? XunJiColors.blue
+                                ? MijiColors.blue
                                 : const Color(0xFF93A8C8),
                             fontSize: 11,
                             fontWeight:
@@ -594,12 +594,12 @@ class XunJiBottomBar extends StatelessWidget {
   }
 }
 
-class XunJiMiniAction extends StatelessWidget {
+class MijiMiniAction extends StatelessWidget {
   final String label;
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
-  const XunJiMiniAction(
+  const MijiMiniAction(
       {super.key,
       required this.label,
       required this.icon,
@@ -622,7 +622,7 @@ class XunJiMiniAction extends StatelessWidget {
           const SizedBox(height: 8),
           Text(label,
               style: const TextStyle(
-                  color: XunJiColors.text,
+                  color: MijiColors.text,
                   fontSize: 12,
                   fontWeight: FontWeight.w700)),
         ],
@@ -631,14 +631,14 @@ class XunJiMiniAction extends StatelessWidget {
   }
 }
 
-class XunJiFormField extends StatelessWidget {
+class MijiFormField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
   final IconData icon;
   final bool obscureText;
   final int maxLines;
   final String? Function(String?)? validator;
-  const XunJiFormField(
+  const MijiFormField(
       {super.key,
       required this.controller,
       required this.label,
@@ -654,35 +654,35 @@ class XunJiFormField extends StatelessWidget {
       maxLines: maxLines,
       validator: validator,
       style:
-          const TextStyle(color: XunJiColors.ink, fontWeight: FontWeight.w600),
+          const TextStyle(color: MijiColors.ink, fontWeight: FontWeight.w600),
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, color: XunJiColors.blue),
+        prefixIcon: Icon(icon, color: MijiColors.blue),
         filled: true,
         fillColor: Colors.white.withOpacity(.78),
-        labelStyle: const TextStyle(color: XunJiColors.subText),
+        labelStyle: const TextStyle(color: MijiColors.subText),
         enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(22),
             borderSide: BorderSide(color: Colors.white.withOpacity(.85))),
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(22),
-            borderSide: const BorderSide(color: XunJiColors.blue, width: 1.5)),
+            borderSide: const BorderSide(color: MijiColors.blue, width: 1.5)),
         errorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(22),
-            borderSide: const BorderSide(color: XunJiColors.coral)),
+            borderSide: const BorderSide(color: MijiColors.coral)),
         focusedErrorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(22),
-            borderSide: const BorderSide(color: XunJiColors.coral)),
+            borderSide: const BorderSide(color: MijiColors.coral)),
       ),
     );
   }
 }
 
-class XunJiPrimaryButton extends StatelessWidget {
+class MijiPrimaryButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;
   final IconData? icon;
-  const XunJiPrimaryButton(
+  const MijiPrimaryButton(
       {super.key, required this.text, this.onPressed, this.icon});
   @override
   Widget build(BuildContext context) {
@@ -696,22 +696,22 @@ class XunJiPrimaryButton extends StatelessWidget {
             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
         style: ElevatedButton.styleFrom(
           elevation: 0,
-          backgroundColor: XunJiColors.blue,
+          backgroundColor: MijiColors.blue,
           foregroundColor: Colors.white,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          shadowColor: XunJiColors.blue.withOpacity(.25),
+          shadowColor: MijiColors.blue.withOpacity(.25),
         ),
       ),
     );
   }
 }
 
-class XunJiEmptyState extends StatelessWidget {
+class MijiEmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  const XunJiEmptyState(
+  const MijiEmptyState(
       {super.key,
       required this.icon,
       required this.title,
@@ -721,17 +721,17 @@ class XunJiEmptyState extends StatelessWidget {
     return Center(
       child: FrostCard(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          _SoftIllustration(icon: icon, color: XunJiColors.blue, size: 120),
+          _SoftIllustration(icon: icon, color: MijiColors.blue, size: 120),
           const SizedBox(height: 12),
           Text(title,
               style: const TextStyle(
-                  color: XunJiColors.ink,
+                  color: MijiColors.ink,
                   fontSize: 20,
                   fontWeight: FontWeight.w900)),
           const SizedBox(height: 6),
           Text(subtitle,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: XunJiColors.subText, fontSize: 14)),
+              style: const TextStyle(color: MijiColors.subText, fontSize: 14)),
         ]),
       ),
     );

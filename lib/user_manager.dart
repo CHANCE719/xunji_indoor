@@ -12,9 +12,9 @@ class UserManager extends ChangeNotifier {
   bool _isLoading = false;
   String? _lastError;
   String? _token;
-  static const String _userKey = 'xunji_current_user';
-  static const String _isLoggedInKey = 'xunji_is_logged_in';
-  static const String _tokenKey = 'xunji_auth_token';
+  static const String _userKey = 'miji_current_user';
+  static const String _isLoggedInKey = 'miji_is_logged_in';
+  static const String _tokenKey = 'miji_auth_token';
 
   User? get currentUser => _currentUser;
   bool get isLoggedIn => _isLoggedIn;

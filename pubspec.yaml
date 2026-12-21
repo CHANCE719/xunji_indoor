@@ -1,5 +1,5 @@
-name: xunji_indoor
-description: 寻迹·室内导航（Flutter 采集端 + 路网导航）
+name: miji_indoor
+description: 觅迹·室内导航（Flutter 采集端 + 路网导航）
 publish_to: 'none'
 
 version: 1.0.0+1

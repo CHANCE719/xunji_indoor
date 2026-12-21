@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'services/stash_manager.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 /// 视频标记暂存库：离线先拍视频打标记存这里，
 /// 联网后选择「载入上传」回到采集页，选建筑楼层后上传建图。
@@ -50,7 +50,7 @@ class _StashPageState extends State<StashPage> {
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '视频标记暂存库',
       subtitle: '离线先采集存这里，联网后载入再上传建图',
       child: _buildBody(),
@@ -70,13 +70,13 @@ class _StashPageState extends State<StashPage> {
             mainAxisSize: MainAxisSize.min,
             children: const [
               Icon(Icons.video_library_rounded,
-                  size: 56, color: XunJiColors.blue),
+                  size: 56, color: MijiColors.blue),
               SizedBox(height: 12),
               Text(
                 '还没有暂存内容。\n在采集页录制视频并打标记后，点击「存入暂存库」，'
                 '即使没有网络也能先保存；联网后回到这里载入上传。',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: XunJiColors.subText, fontSize: 13),
+                style: TextStyle(color: MijiColors.subText, fontSize: 13),
               ),
             ],
           ),
@@ -102,13 +102,13 @@ class _StashPageState extends State<StashPage> {
               Row(
                 children: [
                   Icon(Icons.videocam_rounded,
-                      color: exists ? XunJiColors.blue : XunJiColors.subText),
+                      color: exists ? MijiColors.blue : MijiColors.subText),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(item.name,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            color: XunJiColors.ink,
+                            color: MijiColors.ink,
                             fontWeight: FontWeight.w800)),
                   ),
                 ],
@@ -119,20 +119,20 @@ class _StashPageState extends State<StashPage> {
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text(
                     '${item.buildingName ?? ''} ${item.floorName ?? ''}',
-                    style: const TextStyle(color: XunJiColors.blue, fontSize: 11),
+                    style: const TextStyle(color: MijiColors.blue, fontSize: 11),
                   ),
                 ),
               Text(
                 '$timeText · 标记 ${item.markers.length} 个'
                 '${item.durationSeconds > 0 ? ' · ${item.durationSeconds.toStringAsFixed(0)} 秒' : ''}'
                 '${sizeMb != null ? ' · ${sizeMb.toStringAsFixed(1)} MB' : ''}',
-                style: const TextStyle(color: XunJiColors.subText, fontSize: 12),
+                style: const TextStyle(color: MijiColors.subText, fontSize: 12),
               ),
               if (!exists)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text('视频文件已被系统清理，无法上传，请删除此条',
-                      style: TextStyle(color: XunJiColors.coral, fontSize: 12)),
+                      style: TextStyle(color: MijiColors.coral, fontSize: 12)),
                 ),
               const SizedBox(height: 6),
               Row(
@@ -151,7 +151,7 @@ class _StashPageState extends State<StashPage> {
                     onPressed: () => _delete(item),
                     tooltip: '删除',
                     icon: const Icon(Icons.delete_outline_rounded,
-                        color: XunJiColors.coral),
+                        color: MijiColors.coral),
                   ),
                 ],
               ),

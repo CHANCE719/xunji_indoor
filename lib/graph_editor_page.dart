@@ -6,7 +6,7 @@ import 'models/building.dart';
 import 'models/graph_models.dart';
 import 'services/api_service.dart';
 import 'widgets/route_canvas.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 enum _EditMode { select, add, connect, delete, region }
 
@@ -495,7 +495,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '编辑路网',
       subtitle: '${widget.floor.name} · 第 ${widget.floor.level} 层',
       actions: [
@@ -547,12 +547,12 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.cloud_off_rounded,
-                  color: XunJiColors.coral, size: 44),
+                  color: MijiColors.coral, size: 44),
               const SizedBox(height: 10),
               Text(_error!,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                      color: XunJiColors.coral, fontSize: 12)),
+                      color: MijiColors.coral, fontSize: 12)),
               const SizedBox(height: 10),
               TextButton(onPressed: _load, child: const Text('重试')),
             ],
@@ -618,7 +618,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                   child: Text(
                     _connectFromId == null ? '先点第一个节点' : '再点第二个节点',
                     style: const TextStyle(
-                        color: XunJiColors.subText,
+                        color: MijiColors.subText,
                         fontSize: 12,
                         fontWeight: FontWeight.w600),
                   ),
@@ -642,7 +642,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                         ? '点按画布依次添加区域顶点'
                         : '已添加 ${_draftRegion.length} 个顶点',
                     style: const TextStyle(
-                        color: XunJiColors.subText,
+                        color: MijiColors.subText,
                         fontSize: 12,
                         fontWeight: FontWeight.w600),
                   ),
@@ -672,18 +672,18 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       showCheckmark: false,
       avatar: Icon(icon,
           size: 17,
-          color: selected ? XunJiColors.blue : XunJiColors.subText),
+          color: selected ? MijiColors.blue : MijiColors.subText),
       label: Text(label),
       labelStyle: TextStyle(
-        color: selected ? XunJiColors.blue : XunJiColors.subText,
+        color: selected ? MijiColors.blue : MijiColors.subText,
         fontWeight: FontWeight.w700,
         fontSize: 12,
       ),
-      selectedColor: XunJiColors.blue.withOpacity(.14),
+      selectedColor: MijiColors.blue.withOpacity(.14),
       backgroundColor: Colors.white.withOpacity(.55),
       side: BorderSide(
         color: selected
-            ? XunJiColors.blue.withOpacity(.45)
+            ? MijiColors.blue.withOpacity(.45)
             : Colors.white.withOpacity(.8),
       ),
       onSelected: (_) => _setMode(mode),
@@ -704,13 +704,13 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       child: Row(
         children: [
           const Icon(Icons.info_outline_rounded,
-              size: 18, color: XunJiColors.subText),
+              size: 18, color: MijiColors.subText),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               hint,
               style: const TextStyle(
-                  color: XunJiColors.subText,
+                  color: MijiColors.subText,
                   fontSize: 12,
                   fontWeight: FontWeight.w600),
             ),
@@ -718,7 +718,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
           Text(
             '${_nodes.length} 点 / ${_edges.length} 边 / ${_regions.length} 区域',
             style: const TextStyle(
-                color: XunJiColors.ink,
+                color: MijiColors.ink,
                 fontSize: 12,
                 fontWeight: FontWeight.w800),
           ),

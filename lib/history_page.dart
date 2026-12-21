@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'services/history_manager.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class HistoryPage extends StatefulWidget {
   final bool showBack;
@@ -40,7 +40,7 @@ class _HistoryPageState extends State<HistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '历史记录',
       subtitle: '查看使用历史',
       showBack: widget.showBack,
@@ -100,7 +100,7 @@ class _HistoryPageState extends State<HistoryPage> {
       radius: 20,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       tint: isSelected
-          ? XunJiColors.blue.withOpacity(0.15)
+          ? MijiColors.blue.withOpacity(0.15)
           : Colors.white.withOpacity(0.85),
       onTap: () {
         setState(() {
@@ -110,7 +110,7 @@ class _HistoryPageState extends State<HistoryPage> {
       child: Text(
         label,
         style: TextStyle(
-          color: isSelected ? XunJiColors.blue : XunJiColors.ink,
+          color: isSelected ? MijiColors.blue : MijiColors.ink,
           fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
         ),
       ),
@@ -118,7 +118,7 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Widget _buildEmptyState() {
-    return const XunJiEmptyState(
+    return const MijiEmptyState(
       icon: Icons.history_rounded,
       title: '暂无历史记录',
       subtitle: '开始使用应用后，这里会显示您的使用记录',
@@ -132,15 +132,15 @@ class _HistoryPageState extends State<HistoryPage> {
     switch (item['type']) {
       case '室内导航':
         icon = Icons.navigation_rounded;
-        color = XunJiColors.blue;
+        color = MijiColors.blue;
         break;
       case '地图重建':
         icon = Icons.videocam_rounded;
-        color = XunJiColors.coral;
+        color = MijiColors.coral;
         break;
       default:
         icon = Icons.history_rounded;
-        color = XunJiColors.purple;
+        color = MijiColors.purple;
     }
 
     return Padding(
@@ -167,7 +167,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   Text(
                     item['title'],
                     style: const TextStyle(
-                      color: XunJiColors.ink,
+                      color: MijiColors.ink,
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
                     ),
@@ -176,7 +176,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   Text(
                     item['description'],
                     style: const TextStyle(
-                      color: XunJiColors.subText,
+                      color: MijiColors.subText,
                       fontSize: 13,
                     ),
                   ),
@@ -184,7 +184,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   Text(
                     item['time'],
                     style: const TextStyle(
-                      color: XunJiColors.subText,
+                      color: MijiColors.subText,
                       fontSize: 12,
                     ),
                   ),
@@ -193,7 +193,7 @@ class _HistoryPageState extends State<HistoryPage> {
             ),
             IconButton(
               icon: const Icon(Icons.delete_outline_rounded,
-                  color: XunJiColors.subText),
+                  color: MijiColors.subText),
               onPressed: () => _showDeleteDialog(item),
             ),
           ],

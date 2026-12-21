@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'services/api_service.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class AiAssistantPage extends StatefulWidget {
   const AiAssistantPage({super.key});
@@ -78,7 +78,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: 'AI 助手',
       subtitle: '室内建图与导航问题咨询',
       child: Column(
@@ -99,7 +99,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       children: [
         _bubble(
           role: 'assistant',
-          content: '你好，我是寻迹 AI 助手。可以问我室内建图、路网和导航使用的问题。',
+          content: '你好，我是觅迹 AI 助手。可以问我怎么录制建图、跨楼层导航、3D 总览、离线使用和分享地图等具体操作。',
         ),
         ..._messages.map(
           (message) => _bubble(role: message.role, content: message.content),
@@ -124,7 +124,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: BoxDecoration(
-          color: isUser ? XunJiColors.blue : Colors.white.withOpacity(.88),
+          color: isUser ? MijiColors.blue : Colors.white.withOpacity(.88),
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(18),
             topRight: const Radius.circular(18),
@@ -134,7 +134,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           border: isUser ? null : Border.all(color: Colors.white, width: 1.2),
           boxShadow: [
             BoxShadow(
-              color: XunJiColors.blue.withOpacity(.08),
+              color: MijiColors.blue.withOpacity(.08),
               blurRadius: 12,
               offset: const Offset(0, 6),
             ),
@@ -143,7 +143,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         child: Text(
           content,
           style: TextStyle(
-            color: isUser ? Colors.white : XunJiColors.text,
+            color: isUser ? Colors.white : MijiColors.text,
             fontSize: 14,
             height: 1.45,
             fontWeight: FontWeight.w500,
@@ -158,12 +158,12 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: XunJiColors.coral.withOpacity(.12),
+        color: MijiColors.coral.withOpacity(.12),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
         _error!,
-        style: const TextStyle(color: XunJiColors.coral, fontSize: 12),
+        style: const TextStyle(color: MijiColors.coral, fontSize: 12),
       ),
     );
   }
@@ -182,10 +182,10 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
               maxLines: 4,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _send(),
-              style: const TextStyle(color: XunJiColors.ink, fontSize: 14),
+              style: const TextStyle(color: MijiColors.ink, fontSize: 14),
               decoration: const InputDecoration(
                 hintText: '输入问题…',
-                hintStyle: TextStyle(color: XunJiColors.subText),
+                hintStyle: TextStyle(color: MijiColors.subText),
                 border: InputBorder.none,
                 contentPadding:
                     EdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -196,7 +196,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           IconButton(
             onPressed: _sending ? null : _send,
             icon: const Icon(Icons.send_rounded),
-            color: XunJiColors.blue,
+            color: MijiColors.blue,
           ),
         ],
       ),

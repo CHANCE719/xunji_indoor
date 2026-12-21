@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai_assistant_page.dart';
 import 'services/api_service.dart';
@@ -17,14 +18,41 @@ import 'settings_page.dart';
 import 'theme_manager.dart';
 import 'user_home_page.dart';
 import 'user_manager.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _migrateLegacyPrefs();
   await ApiConfig.load();
   final userManager = UserManager();
   await userManager.init();
   runApp(MyApp(userManager: userManager));
+}
+
+/// 旧版本本地存储键以 xunji_ 开头，项目更名后统一迁移到 miji_ 前缀，
+/// 避免升级后丢失登录态、离线缓存、暂存库索引与历史记录。
+Future<void> _migrateLegacyPrefs() async {
+  final prefs = await SharedPreferences.getInstance();
+  final legacyKeys =
+      prefs.getKeys().where((key) => key.contains('xunji_')).toList();
+  for (final oldKey in legacyKeys) {
+    final newKey = oldKey.replaceAll('xunji_', 'miji_');
+    if (!prefs.containsKey(newKey)) {
+      final value = prefs.get(oldKey);
+      if (value is String) {
+        await prefs.setString(newKey, value);
+      } else if (value is bool) {
+        await prefs.setBool(newKey, value);
+      } else if (value is int) {
+        await prefs.setInt(newKey, value);
+      } else if (value is double) {
+        await prefs.setDouble(newKey, value);
+      } else if (value is List<String>) {
+        await prefs.setStringList(newKey, value);
+      }
+    }
+    await prefs.remove(oldKey);
+  }
 }
 
 class MyApp extends StatefulWidget {
@@ -67,7 +95,7 @@ class _MyAppState extends State<MyApp> {
         builder: (context, themeManager, _) {
           return MaterialApp(
             navigatorKey: _navigatorKey,
-            title: '寻迹·室内导航',
+            title: '觅迹·室内导航',
             theme: ThemeData(
               brightness: Brightness.light,
               primaryColor: const Color(0xFF3C8DFF),
@@ -158,8 +186,8 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       extendBody: true,
       backgroundColor: Colors.transparent,
-      body: XunJiBackground(
-        bgType: XunJiBackgroundType.soft,
+      body: MijiBackground(
+        bgType: MijiBackgroundType.soft,
         child: IndexedStack(
           index: _index,
           children: [
@@ -174,7 +202,7 @@ class _MainScreenState extends State<MainScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: XunJiBottomBar(
+      bottomNavigationBar: MijiBottomBar(
         currentIndex: _barIndex,
         onSelected: _selectTab,
       ),

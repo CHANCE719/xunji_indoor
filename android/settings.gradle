@@ -25,7 +25,7 @@ plugins {
     id "org.jetbrains.kotlin.android" version "2.4.20" apply false
 }
 
-rootProject.name = "xunji_indoor"
+rootProject.name = "miji_indoor"
 include ":app"
 
 if(settings.ext.has("repositoriesMode")) {

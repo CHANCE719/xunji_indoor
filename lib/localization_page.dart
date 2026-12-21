@@ -5,7 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import 'models/localization_result.dart';
 import 'services/api_service.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class LocalizationPage extends StatefulWidget {
   final String buildingId;
@@ -152,7 +152,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '摄像头定位',
       subtitle: widget.buildingName,
       child: SingleChildScrollView(
@@ -163,7 +163,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
             const SizedBox(height: 14),
             _buildResultCard(),
             const SizedBox(height: 14),
-            XunJiPrimaryButton(
+            MijiPrimaryButton(
               text: _locating ? '定位中…' : '重新定位',
               icon: _locating ? null : Icons.center_focus_strong_rounded,
               onPressed:
@@ -172,7 +172,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
             const SizedBox(height: 10),
             const Text(
               '尽量对准录制过的走廊、门口或路口；光线和视角变化较大时可能匹配失败。',
-              style: TextStyle(color: XunJiColors.subText, fontSize: 12),
+              style: TextStyle(color: MijiColors.subText, fontSize: 12),
             ),
             const SizedBox(height: 80),
           ],
@@ -305,13 +305,13 @@ class _LocalizationPageState extends State<LocalizationPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Icon(Icons.error_outline_rounded,
-                color: XunJiColors.coral),
+                color: MijiColors.coral),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 _error!,
                 style: const TextStyle(
-                    color: XunJiColors.coral, fontSize: 13),
+                    color: MijiColors.coral, fontSize: 13),
               ),
             ),
           ],
@@ -324,7 +324,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
       return FrostCard(
         child: Text(
           '相机就绪后会自动识别一次位置。',
-          style: TextStyle(color: XunJiColors.subText, fontSize: 13),
+          style: TextStyle(color: MijiColors.subText, fontSize: 13),
         ),
       );
     }
@@ -334,7 +334,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Icon(Icons.location_off_rounded,
-                color: XunJiColors.coral),
+                color: MijiColors.coral),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -342,7 +342,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
                     ? '没有匹配到已建图的位置，请调整方向后重试。'
                     : result.reason,
                 style: const TextStyle(
-                    color: XunJiColors.ink, fontSize: 13, height: 1.4),
+                    color: MijiColors.ink, fontSize: 13, height: 1.4),
               ),
             ),
           ],
@@ -360,13 +360,13 @@ class _LocalizationPageState extends State<LocalizationPage> {
           Row(
             children: [
               const Icon(Icons.my_location_rounded,
-                  color: XunJiColors.blue),
+                  color: MijiColors.blue),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   floorLabel,
                   style: const TextStyle(
-                    color: XunJiColors.ink,
+                    color: MijiColors.ink,
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
                   ),
@@ -375,7 +375,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
               Text(
                 '${(result.confidence * 100).toStringAsFixed(0)}%',
                 style: const TextStyle(
-                  color: XunJiColors.blue,
+                  color: MijiColors.blue,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -387,18 +387,18 @@ class _LocalizationPageState extends State<LocalizationPage> {
                 ? '已匹配到关键帧位置'
                 : '最近节点：${result.nodeName}',
             style: const TextStyle(
-                color: XunJiColors.ink, fontSize: 13, height: 1.4),
+                color: MijiColors.ink, fontSize: 13, height: 1.4),
           ),
           if (result.distanceMeters != null) ...[
             const SizedBox(height: 4),
             Text(
               '距该节点约 ${result.distanceMeters!.toStringAsFixed(1)} 米（相对尺度）',
               style: const TextStyle(
-                  color: XunJiColors.subText, fontSize: 12),
+                  color: MijiColors.subText, fontSize: 12),
             ),
           ],
           const SizedBox(height: 12),
-          XunJiPrimaryButton(
+          MijiPrimaryButton(
             text: '在路网上显示我的位置',
             icon: Icons.my_location_rounded,
             onPressed: () => Navigator.of(context).pop(result),
@@ -409,7 +409,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
                 ? '只在地图上显示估计位置，不会修改路网。'
                 : '附近没有路网节点，地图上只显示估计坐标，不会修改路网。',
             style: const TextStyle(
-                color: XunJiColors.subText, fontSize: 12),
+                color: MijiColors.subText, fontSize: 12),
           ),
         ],
       ),

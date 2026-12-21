@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'models/user.dart';
 import 'services/api_service.dart';
 import 'user_manager.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -76,7 +76,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final manager = context.watch<UserManager>();
     final user = manager.currentUser;
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '个人信息',
       subtitle: '资料保存在后端数据库',
       child: user == null
@@ -96,19 +96,19 @@ class _ProfilePageState extends State<ProfilePage> {
                               Text(
                                 user.username.isEmpty ? '未命名用户' : user.username,
                                 style: const TextStyle(
-                                    color: XunJiColors.ink,
+                                    color: MijiColors.ink,
                                     fontSize: 22,
                                     fontWeight: FontWeight.w900),
                               ),
                               const SizedBox(height: 4),
                               Text(user.email,
                                   style: const TextStyle(
-                                      color: XunJiColors.subText)),
+                                      color: MijiColors.subText)),
                               if ((user.createdAt ?? '').isNotEmpty) ...[
                                 const SizedBox(height: 6),
                                 Text('注册时间：${user.createdAt}',
                                     style: const TextStyle(
-                                        color: XunJiColors.subText,
+                                        color: MijiColors.subText,
                                         fontSize: 12)),
                               ],
                             ],
@@ -124,7 +124,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       padding: const EdgeInsets.all(18),
                       child: Column(
                         children: [
-                          XunJiFormField(
+                          MijiFormField(
                             controller: _usernameController,
                             label: '用户名',
                             icon: Icons.person_rounded,
@@ -134,7 +134,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                     : null,
                           ),
                           const SizedBox(height: 14),
-                          XunJiFormField(
+                          MijiFormField(
                             controller: _emailController,
                             label: '邮箱',
                             icon: Icons.email_rounded,
@@ -147,7 +147,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             },
                           ),
                           const SizedBox(height: 14),
-                          XunJiFormField(
+                          MijiFormField(
                             controller: _bioController,
                             label: '个性签名',
                             icon: Icons.notes_rounded,
@@ -157,10 +157,10 @@ class _ProfilePageState extends State<ProfilePage> {
                             const SizedBox(height: 12),
                             Text(_error!,
                                 style: const TextStyle(
-                                    color: XunJiColors.coral, fontSize: 12)),
+                                    color: MijiColors.coral, fontSize: 12)),
                           ],
                           const SizedBox(height: 18),
-                          XunJiPrimaryButton(
+                          MijiPrimaryButton(
                             text: _saving ? '保存中...' : '保存修改',
                             icon: _saving ? null : Icons.save_rounded,
                             onPressed: _saving ? null : _save,
@@ -170,7 +170,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  XunJiPrimaryButton(
+                  MijiPrimaryButton(
                     text: '退出登录',
                     icon: Icons.logout_rounded,
                     onPressed: () => _confirmLogout(context),
@@ -192,11 +192,11 @@ class _ProfilePageState extends State<ProfilePage> {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-            colors: [XunJiColors.blue, XunJiColors.cyan]),
+            colors: [MijiColors.blue, MijiColors.cyan]),
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-              color: XunJiColors.blue.withOpacity(.25),
+              color: MijiColors.blue.withOpacity(.25),
               blurRadius: 16,
               offset: const Offset(0, 8)),
         ],
@@ -216,15 +216,15 @@ class _ProfilePageState extends State<ProfilePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.person_outline_rounded,
-                size: 64, color: XunJiColors.blue),
+                size: 64, color: MijiColors.blue),
             const SizedBox(height: 12),
             const Text('尚未登录',
                 style: TextStyle(
-                    color: XunJiColors.ink,
+                    color: MijiColors.ink,
                     fontSize: 20,
                     fontWeight: FontWeight.w900)),
             const SizedBox(height: 16),
-            XunJiPrimaryButton(
+            MijiPrimaryButton(
               text: '去登录',
               icon: Icons.login_rounded,
               onPressed: () => Navigator.pushNamed(context, '/login'),

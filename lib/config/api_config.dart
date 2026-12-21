@@ -1,7 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiConfig {
-  static const String _baseUrlKey = 'xunji_server_base_url';
+  static const String _baseUrlKey = 'miji_server_base_url';
   static String _baseUrl = defaultBaseUrl;
 
   /// 后端运行在 http://192.168.31.30:8000，前端设备需与它处于同一 Wi-Fi。

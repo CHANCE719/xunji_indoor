@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'models/graph_models.dart';
 import 'services/api_service.dart';
 import 'services/local_store.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 /// 楼层立体总览：把各楼层路网按等轴测投影上下叠放，
 /// 同一楼梯在各楼层的同名标记点之间用紫色连线纵向串成一串。
@@ -113,7 +113,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '楼层立体总览',
       subtitle: widget.buildingName,
       actions: [
@@ -121,7 +121,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
           onPressed: _resetView,
           tooltip: '重置视角',
           icon: const Icon(Icons.restart_alt_rounded,
-              color: XunJiColors.blue),
+              color: MijiColors.blue),
         ),
       ],
       child: _buildBody(),
@@ -139,7 +139,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
           children: [
             Text(_error!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: XunJiColors.coral, fontSize: 12)),
+                style: const TextStyle(color: MijiColors.coral, fontSize: 12)),
             const SizedBox(height: 8),
             TextButton(onPressed: _load, child: const Text('重试')),
           ],
@@ -150,7 +150,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
     if (graph.nodes.isEmpty) {
       return const Center(
         child: Text('本楼还没有路网，请先在各楼层采集建图',
-            style: TextStyle(color: XunJiColors.subText)),
+            style: TextStyle(color: MijiColors.subText)),
       );
     }
     final levelCount = graph.nodes.map((n) => n.level).toSet().length;
@@ -190,23 +190,23 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
                 spacing: 14,
                 runSpacing: 6,
                 children: [
-                  _LegendDot(color: XunJiColors.purple, label: '楼梯'),
-                  _LegendDot(color: XunJiColors.blue, label: '通道/标记点'),
-                  _LegendDot(color: XunJiColors.mint, label: '区域'),
-                  _LegendDot(color: XunJiColors.coral, label: '门/障碍物'),
+                  _LegendDot(color: MijiColors.purple, label: '楼梯'),
+                  _LegendDot(color: MijiColors.blue, label: '通道/标记点'),
+                  _LegendDot(color: MijiColors.mint, label: '区域'),
+                  _LegendDot(color: MijiColors.coral, label: '门/障碍物'),
                 ],
               ),
               const SizedBox(height: 6),
               const Text(
                 '浅蓝轮廓为该层扫描范围；绿色/红色隆起块为区域/障碍物，蓝色隆起条带为通道；'
                 '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串',
-                style: TextStyle(color: XunJiColors.subText, fontSize: 11),
+                style: TextStyle(color: MijiColors.subText, fontSize: 11),
               ),
               const SizedBox(height: 4),
               const Text(
                 '单指左右拖动旋转、上下拖动调俯仰；双指捏合缩放、拖动平移；'
                 '右上角可重置视角',
-                style: TextStyle(color: XunJiColors.ink, fontSize: 11),
+                style: TextStyle(color: MijiColors.ink, fontSize: 11),
               ),
               if (!hasStairLinks && levelCount > 1)
                 const Padding(
@@ -214,7 +214,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
                   child: Text(
                     '还没有跨层楼梯连接：在采集页用「楼层切换」，'
                     '于各楼层打同一部楼梯的同名标记点即可串联',
-                    style: TextStyle(color: XunJiColors.coral, fontSize: 11),
+                    style: TextStyle(color: MijiColors.coral, fontSize: 11),
                   ),
                 ),
             ],
@@ -243,7 +243,7 @@ class _LegendDot extends StatelessWidget {
         ),
         const SizedBox(width: 5),
         Text(label,
-            style: const TextStyle(color: XunJiColors.text, fontSize: 12)),
+            style: const TextStyle(color: MijiColors.text, fontSize: 12)),
       ],
     );
   }
@@ -428,9 +428,9 @@ class BuildingOverviewPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5
-            ..color = XunJiColors.blue.withOpacity(0.5));
+            ..color = MijiColors.blue.withOpacity(0.5));
       _text(canvas, '$level层', corners[3] + const Offset(-44, -14),
-          XunJiColors.ink, size: 12, bold: true);
+          MijiColors.ink, size: 12, bold: true);
     }
 
     // 2) 扫描范围轮廓：贴在地板上的浅蓝多边形，
@@ -449,13 +449,13 @@ class BuildingOverviewPainter extends CustomPainter {
             path,
             Paint()
               ..style = PaintingStyle.fill
-              ..color = XunJiColors.blue.withOpacity(0.08));
+              ..color = MijiColors.blue.withOpacity(0.08));
         canvas.drawPath(
             path,
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.2
-              ..color = XunJiColors.blue.withOpacity(0.55));
+              ..color = MijiColors.blue.withOpacity(0.55));
       }
     }
 
@@ -466,7 +466,7 @@ class BuildingOverviewPainter extends CustomPainter {
       final base = projectRegion(r);
       final top = projectRegion(r, lifted: true);
       final color =
-          r.kind == 'obstacle' ? XunJiColors.coral : XunJiColors.mint;
+          r.kind == 'obstacle' ? MijiColors.coral : MijiColors.mint;
       for (var i = 0; i < base.length; i++) {
         final j = (i + 1) % base.length;
         canvas.drawPath(
@@ -490,7 +490,7 @@ class BuildingOverviewPainter extends CustomPainter {
       if (r.name.isNotEmpty) {
         final center = top.fold<Offset>(Offset.zero, (sum, p) => sum + p) /
             top.length.toDouble();
-        _text(canvas, r.name, center + const Offset(-12, -4), XunJiColors.ink,
+        _text(canvas, r.name, center + const Offset(-12, -4), MijiColors.ink,
             size: 10, bold: true);
       }
     }
@@ -510,10 +510,10 @@ class BuildingOverviewPainter extends CustomPainter {
       final p = project(n);
       final isStairs = n.type == 'stairs';
       final color = isStairs
-          ? XunJiColors.purple
+          ? MijiColors.purple
           : n.type == 'door'
-              ? XunJiColors.coral
-              : XunJiColors.blue;
+              ? MijiColors.coral
+              : MijiColors.blue;
       canvas.drawCircle(p, isStairs ? 4.5 : 3.2, Paint()..color = color);
       canvas.drawCircle(
           p,
@@ -523,14 +523,14 @@ class BuildingOverviewPainter extends CustomPainter {
             ..strokeWidth = 1
             ..color = Colors.white);
       if (isStairs && n.name.isNotEmpty) {
-        _text(canvas, n.name, p + const Offset(7, -14), XunJiColors.purple,
+        _text(canvas, n.name, p + const Offset(7, -14), MijiColors.purple,
             size: 10, bold: true);
       }
     }
 
     // 4) 跨层楼梯连线：同一楼梯的同名标记点纵向串联。
     final stairPaint = Paint()
-      ..color = XunJiColors.purple
+      ..color = MijiColors.purple
       ..strokeWidth = 2.2
       ..style = PaintingStyle.stroke;
     for (final e in graph.edges) {
@@ -541,8 +541,8 @@ class BuildingOverviewPainter extends CustomPainter {
       final pa = project(a);
       final pb = project(b);
       canvas.drawLine(pa, pb, stairPaint);
-      canvas.drawCircle(pa, 3, Paint()..color = XunJiColors.purple);
-      canvas.drawCircle(pb, 3, Paint()..color = XunJiColors.purple);
+      canvas.drawCircle(pa, 3, Paint()..color = MijiColors.purple);
+      canvas.drawCircle(pb, 3, Paint()..color = MijiColors.purple);
     }
 
     canvas.restore();
@@ -570,14 +570,14 @@ class BuildingOverviewPainter extends CustomPainter {
           Path()..addPolygon(side, true),
           Paint()
             ..style = PaintingStyle.fill
-            ..color = XunJiColors.blue.withOpacity(0.45));
+            ..color = MijiColors.blue.withOpacity(0.45));
     }
     // 顶面（亮蓝，通道最醒目的部分）。
     canvas.drawPath(
         Path()..addPolygon([a1 + lift, b1 + lift, b2 + lift, a2 + lift], true),
         Paint()
           ..style = PaintingStyle.fill
-          ..color = XunJiColors.blue.withOpacity(0.9));
+          ..color = MijiColors.blue.withOpacity(0.9));
   }
 
   void _text(Canvas canvas, String text, Offset at, Color color,

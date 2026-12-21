@@ -77,7 +77,7 @@ class StashItem {
 
 /// 视频标记暂存库：断网时先把采集内容存本地，联网后再载入上传建图。
 class StashManager {
-  static const String _key = 'xunji_video_stash';
+  static const String _key = 'miji_video_stash';
   static final StashManager _instance = StashManager._internal();
 
   factory StashManager() => _instance;

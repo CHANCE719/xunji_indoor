@@ -12,7 +12,7 @@ import 'services/history_manager.dart';
 import 'services/local_store.dart';
 import 'services/offline_router.dart';
 import 'widgets/route_canvas.dart';
-import 'xunji_visual_system.dart';
+import 'miji_visual_system.dart';
 
 class NavigationPage extends StatefulWidget {
   final VoidCallback? onOpenCapture;
@@ -466,7 +466,7 @@ class NavigationPageState extends State<NavigationPage> {
 
   @override
   Widget build(BuildContext context) {
-    return XunJiScaffold(
+    return MijiScaffold(
       title: '室内导航',
       subtitle: '选择楼层与起终点，计算真实路网路线',
       showBack: widget.showBack,
@@ -515,20 +515,20 @@ class NavigationPageState extends State<NavigationPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.map_outlined,
-                  size: 64, color: XunJiColors.blue),
+                  size: 64, color: MijiColors.blue),
               const SizedBox(height: 12),
               const Text('还没有建筑地图',
                   style: TextStyle(
-                      color: XunJiColors.ink,
+                      color: MijiColors.ink,
                       fontSize: 20,
                       fontWeight: FontWeight.w900)),
               const SizedBox(height: 6),
               const Text('先在“采集”页新建建筑和楼层，上传视频生成路网',
                   textAlign: TextAlign.center,
                   style:
-                      TextStyle(color: XunJiColors.subText, fontSize: 13)),
+                      TextStyle(color: MijiColors.subText, fontSize: 13)),
               const SizedBox(height: 16),
-              XunJiPrimaryButton(
+              MijiPrimaryButton(
                 text: '去采集建图',
                 icon: Icons.videocam_rounded,
                 onPressed: widget.onOpenCapture,
@@ -551,7 +551,7 @@ class NavigationPageState extends State<NavigationPage> {
           const SizedBox(height: 14),
           _buildNodeSelectors(),
           const SizedBox(height: 14),
-          XunJiPrimaryButton(
+          MijiPrimaryButton(
             text: _routeLoading ? '正在计算...' : '计算路线',
             icon: _routeLoading ? null : Icons.alt_route_rounded,
             onPressed: (_startNodeId == null || _endNodeId == null || _routeLoading)
@@ -586,7 +586,7 @@ class NavigationPageState extends State<NavigationPage> {
                     child: Text(building.name,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            color: XunJiColors.ink,
+                            color: MijiColors.ink,
                             fontWeight: FontWeight.w700)),
                   ))
               .toList(),
@@ -617,7 +617,7 @@ class NavigationPageState extends State<NavigationPage> {
     if (_floors.isEmpty) {
       return FrostCard(
         child: Text('该建筑还没有楼层，请先在“采集”页新增楼层',
-            style: TextStyle(color: XunJiColors.subText)),
+            style: TextStyle(color: MijiColors.subText)),
       );
     }
     return SingleChildScrollView(
@@ -632,13 +632,13 @@ class NavigationPageState extends State<NavigationPage> {
               padding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
               tint: selected
-                  ? XunJiColors.blue.withOpacity(.15)
+                  ? MijiColors.blue.withOpacity(.15)
                   : Colors.white.withOpacity(.8),
               onTap: () => _selectFloor(floor),
               child: Text(
                 '${floor.level} 层 · ${floor.name}',
                 style: TextStyle(
-                  color: selected ? XunJiColors.blue : XunJiColors.ink,
+                  color: selected ? MijiColors.blue : MijiColors.ink,
                   fontWeight:
                       selected ? FontWeight.w900 : FontWeight.w700,
                   fontSize: 13,
@@ -667,7 +667,7 @@ class NavigationPageState extends State<NavigationPage> {
                   child: Text(
                     floor == null ? '路网预览' : '${floor.name} 路网',
                     style: const TextStyle(
-                        color: XunJiColors.ink,
+                        color: MijiColors.ink,
                         fontSize: 13,
                         fontWeight: FontWeight.w800),
                   ),
@@ -711,7 +711,7 @@ class NavigationPageState extends State<NavigationPage> {
                   child: Text(
                     '点云：当前楼层的三维扫描预览；'
                     '3D总览：全部楼层立体叠加，可旋转缩放，同一楼梯跨层串联',
-                    style: TextStyle(color: XunJiColors.subText, fontSize: 10),
+                    style: TextStyle(color: MijiColors.subText, fontSize: 10),
                   ),
                 ),
               ],
@@ -729,19 +729,19 @@ class NavigationPageState extends State<NavigationPage> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: XunJiColors.blue.withOpacity(.08),
+                  color: MijiColors.blue.withOpacity(.08),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
                   children: [
                     const Icon(Icons.my_location_rounded,
-                        color: XunJiColors.blue, size: 18),
+                        color: MijiColors.blue, size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _localizationSummary(),
                         style: const TextStyle(
-                          color: XunJiColors.ink,
+                          color: MijiColors.ink,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
@@ -751,7 +751,7 @@ class NavigationPageState extends State<NavigationPage> {
                       onPressed: _clearLocalization,
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.close_rounded, size: 18),
-                      color: XunJiColors.subText,
+                      color: MijiColors.subText,
                       tooltip: '清除位置',
                     ),
                   ],
@@ -809,12 +809,12 @@ class NavigationPageState extends State<NavigationPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(Icons.cloud_off_rounded,
-                    color: XunJiColors.coral, size: 42),
+                    color: MijiColors.coral, size: 42),
                 const SizedBox(height: 10),
                 Text(_graphError!,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                        color: XunJiColors.coral, fontSize: 12)),
+                        color: MijiColors.coral, fontSize: 12)),
                 const SizedBox(height: 8),
                 TextButton(
                     onPressed: _loadAllGraphs, child: const Text('重试')),
@@ -833,17 +833,17 @@ class NavigationPageState extends State<NavigationPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.hub_outlined, size: 48, color: XunJiColors.blue),
+                Icon(Icons.hub_outlined, size: 48, color: MijiColors.blue),
                 SizedBox(height: 10),
                 Text('该楼层暂无路网数据',
                     style: TextStyle(
-                        color: XunJiColors.ink,
+                        color: MijiColors.ink,
                         fontWeight: FontWeight.w800)),
                 SizedBox(height: 4),
                 Text('上传重建视频后会自动生成；也可等待后台处理完成',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        color: XunJiColors.subText, fontSize: 12)),
+                        color: MijiColors.subText, fontSize: 12)),
               ],
             ),
           ),
@@ -880,7 +880,7 @@ class NavigationPageState extends State<NavigationPage> {
           _buildNodeDropdown(
             label: '起点',
             value: _startNodeId,
-            color: XunJiColors.mint,
+            color: MijiColors.mint,
             onChanged: (value) {
               setState(() {
                 _startNodeId = value;
@@ -893,7 +893,7 @@ class NavigationPageState extends State<NavigationPage> {
           _buildNodeDropdown(
             label: '终点',
             value: _endNodeId,
-            color: XunJiColors.coral,
+            color: MijiColors.coral,
             onChanged: (value) {
               setState(() {
                 _endNodeId = value;
@@ -910,7 +910,7 @@ class NavigationPageState extends State<NavigationPage> {
                   '共 ${nodes.length} 个节点（跨 ${_floorGraphs.length} 层），'
                   '下拉或点击画布依次选起点、终点',
                   style: const TextStyle(
-                      color: XunJiColors.subText, fontSize: 12),
+                      color: MijiColors.subText, fontSize: 12),
                 ),
               ),
               TextButton(
@@ -949,7 +949,7 @@ class NavigationPageState extends State<NavigationPage> {
           width: 44,
           child: Text(label,
               style: const TextStyle(
-                  color: XunJiColors.ink, fontWeight: FontWeight.w800)),
+                  color: MijiColors.ink, fontWeight: FontWeight.w800)),
         ),
         Expanded(
           child: DropdownButtonHideUnderline(
@@ -957,7 +957,7 @@ class NavigationPageState extends State<NavigationPage> {
               isExpanded: true,
               value: value,
               hint: Text('选择$label',
-                  style: const TextStyle(color: XunJiColors.subText)),
+                  style: const TextStyle(color: MijiColors.subText)),
               items: (_allBuildingNodes.toList()
                     ..sort((a, b) {
                       final la = _floorById[a.floorId]?.level ?? 0;
@@ -997,17 +997,17 @@ class NavigationPageState extends State<NavigationPage> {
         children: [
           Row(
             children: [
-              const Icon(Icons.route_rounded, color: XunJiColors.blue),
+              const Icon(Icons.route_rounded, color: MijiColors.blue),
               const SizedBox(width: 8),
               Text('路线结果',
                   style: const TextStyle(
-                      color: XunJiColors.ink,
+                      color: MijiColors.ink,
                       fontSize: 17,
                       fontWeight: FontWeight.w900)),
               const Spacer(),
               Text('${route.distanceMeters.toStringAsFixed(1)} 米',
                   style: const TextStyle(
-                      color: XunJiColors.blue,
+                      color: MijiColors.blue,
                       fontWeight: FontWeight.w900)),
             ],
           ),
@@ -1016,27 +1016,27 @@ class NavigationPageState extends State<NavigationPage> {
             const Padding(
               padding: EdgeInsets.only(bottom: 8),
               child: Text('离线计算：基于本地缓存路网',
-                  style: TextStyle(color: XunJiColors.blue, fontSize: 11)),
+                  style: TextStyle(color: MijiColors.blue, fontSize: 11)),
             ),
           if (crossFloor)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: XunJiColors.purple.withOpacity(0.10),
+                color: MijiColors.purple.withOpacity(0.10),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
                 children: [
                   const Icon(Icons.stairs_rounded,
-                      color: XunJiColors.purple, size: 16),
+                      color: MijiColors.purple, size: 16),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       '跨楼层路线：$firstFloor 层 → $lastFloor 层，'
                       '切换上方楼层可分别查看各段路线',
                       style: const TextStyle(
-                          color: XunJiColors.purple,
+                          color: MijiColors.purple,
                           fontSize: 12,
                           fontWeight: FontWeight.w700),
                     ),
@@ -1058,7 +1058,7 @@ class NavigationPageState extends State<NavigationPage> {
                     height: 22,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
-                        color: XunJiColors.blue, shape: BoxShape.circle),
+                        color: MijiColors.blue, shape: BoxShape.circle),
                     child: Text('$index',
                         style: const TextStyle(
                             color: Colors.white,
@@ -1069,14 +1069,14 @@ class NavigationPageState extends State<NavigationPage> {
                   Expanded(
                     child: Text(step.instruction,
                         style: const TextStyle(
-                            color: XunJiColors.text,
+                            color: MijiColors.text,
                             fontSize: 13,
                             height: 1.4)),
                   ),
                   if (step.distance != null)
                     Text('${step.distance!.toStringAsFixed(1)} m',
                         style: const TextStyle(
-                            color: XunJiColors.subText, fontSize: 12)),
+                            color: MijiColors.subText, fontSize: 12)),
                 ],
               ),
             );
@@ -1093,12 +1093,12 @@ class NavigationPageState extends State<NavigationPage> {
           Row(
             children: [
               const Icon(Icons.error_outline_rounded,
-                  color: XunJiColors.coral),
+                  color: MijiColors.coral),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text('请求失败',
                     style: TextStyle(
-                        color: XunJiColors.ink,
+                        color: MijiColors.ink,
                         fontWeight: FontWeight.w900)),
               ),
             ],
@@ -1106,7 +1106,7 @@ class NavigationPageState extends State<NavigationPage> {
           const SizedBox(height: 8),
           Text(message,
               style:
-                  const TextStyle(color: XunJiColors.subText, fontSize: 12)),
+                  const TextStyle(color: MijiColors.subText, fontSize: 12)),
           if (onRetry != null) ...[
             const SizedBox(height: 6),
             Align(
@@ -1142,12 +1142,12 @@ class _RoundAction extends StatelessWidget {
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                  color: XunJiColors.blue.withOpacity(.15),
+                  color: MijiColors.blue.withOpacity(.15),
                   blurRadius: 14,
                   offset: const Offset(0, 7)),
             ],
           ),
-          child: Icon(icon, color: XunJiColors.ink, size: 22),
+          child: Icon(icon, color: MijiColors.ink, size: 22),
         ),
       ),
     );
