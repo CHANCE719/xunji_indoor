@@ -91,6 +91,23 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
     });
   }
 
+  /// 说明各楼层是按什么依据对齐的，避免用户把"未配准"误当成真实位置。
+  String _registrationHint(FloorGraph graph) {
+    final transforms = graph.floorTransforms;
+    if (transforms.length < 2) return '';
+    final similarity = transforms.where((t) => t.method == 'similarity').length;
+    final translation =
+        transforms.where((t) => t.method == 'translation').length;
+    // 参考层本身 method=none，不计入未配准。
+    final unaligned = transforms.where((t) => t.method == 'none').length - 1;
+    if (similarity == 0 && translation == 0 && unaligned <= 0) return '';
+    final parts = <String>[];
+    if (similarity > 0) parts.add('$similarity 层按多个共同楼梯配准');
+    if (translation > 0) parts.add('$translation 层只有 1 个共同楼梯，仅平移对齐');
+    if (unaligned > 0) parts.add('$unaligned 层没有共同楼梯，未配准');
+    return '楼层配准：${parts.join('；')}';
+  }
+
   void _onScaleStart(ScaleStartDetails details) {
     _startZoom = _zoom;
   }
@@ -155,6 +172,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
     }
     final levelCount = graph.nodes.map((n) => n.level).toSet().length;
     final hasStairLinks = graph.edges.any((e) => e.kind == 'stairs');
+    final regHint = _registrationHint(graph);
     return Column(
       children: [
         Expanded(
@@ -199,7 +217,7 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
               const SizedBox(height: 6),
               const Text(
                 '浅蓝轮廓为该层扫描范围；绿色/红色隆起块为区域/障碍物，蓝色隆起条带为通道；'
-                '紫色连线为跨层楼梯：同一楼梯在各楼层的同名标记点被纵向串成一串',
+                '紫色连线为跨层楼梯：同一楼梯（同一 stair_id）在各楼层的标记点被纵向串成一串',
                 style: TextStyle(color: MijiColors.subText, fontSize: 11),
               ),
               const SizedBox(height: 4),
@@ -208,6 +226,13 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
                 '右上角可重置视角',
                 style: TextStyle(color: MijiColors.ink, fontSize: 11),
               ),
+              if (regHint.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(regHint,
+                      style: const TextStyle(
+                          color: MijiColors.subText, fontSize: 11)),
+                ),
               if (!hasStairLinks && levelCount > 1)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
@@ -306,20 +331,33 @@ class BuildingOverviewPainter extends CustomPainter {
     };
     final nodeById = {for (final n in graph.nodes) n.id: n};
 
-    // 全楼统一的归一化范围，让同一楼梯在各层尽量对齐，跨层连线接近竖直。
+    // 各楼层先按共同楼梯锚点配准到统一建筑坐标系，再参与投影；
+    // 没有配准信息的楼层保持原始坐标。
+    final floorTransforms = {
+      for (final t in graph.floorTransforms) t.floorId: t,
+    };
+    Offset align(String floorId, double x, double y) {
+      final t = floorTransforms[floorId];
+      if (t == null) return Offset(x, y);
+      return t.apply(Offset(x, y));
+    }
+
+    // 全楼统一的归一化范围，让同一楼梯在各层对齐，跨层连线接近竖直。
     var minX = double.infinity;
     var maxX = double.negativeInfinity;
     var minY = double.infinity;
     var maxY = double.negativeInfinity;
     for (final n in graph.nodes) {
-      minX = math.min(minX, n.x);
-      maxX = math.max(maxX, n.x);
-      minY = math.min(minY, n.y);
-      maxY = math.max(maxY, n.y);
+      final p = align(n.floorId, n.x, n.y);
+      minX = math.min(minX, p.dx);
+      maxX = math.max(maxX, p.dx);
+      minY = math.min(minY, p.dy);
+      maxY = math.max(maxY, p.dy);
     }
     // 区域顶点也纳入统一范围，保证区域不会画出地板外。
     for (final r in graph.regions) {
-      for (final p in r.points) {
+      for (final point in r.points) {
+        final p = align(r.floorId, point.dx, point.dy);
         minX = math.min(minX, p.dx);
         maxX = math.max(maxX, p.dx);
         minY = math.min(minY, p.dy);
@@ -329,7 +367,8 @@ class BuildingOverviewPainter extends CustomPainter {
     // 扫描范围轮廓顶点同样纳入。
     for (final fp in graph.floorFootprints) {
       for (final contour in fp.contours) {
-        for (final p in contour) {
+        for (final point in contour) {
+          final p = align(fp.floorId, point.dx, point.dy);
           minX = math.min(minX, p.dx);
           maxX = math.max(maxX, p.dx);
           minY = math.min(minY, p.dy);
@@ -356,19 +395,24 @@ class BuildingOverviewPainter extends CustomPainter {
     }
 
     Offset project(GraphNode n) {
-      final u = (n.x - minX) / spanX;
-      final v = (n.y - minY) / spanY;
+      final p = align(n.floorId, n.x, n.y);
+      final u = (p.dx - minX) / spanX;
+      final v = (p.dy - minY) / spanY;
       return projectUV(u, v, levelIndex[n.level] ?? 0);
     }
 
     /// 区域多边形投影到所属楼层；lifted=true 时抬高为隆起块的顶面。
     List<Offset> projectRegion(GraphRegion r, {bool lifted = false}) {
       final idx = levelIndex[r.level] ?? 0;
-      return [
-        for (final p in r.points)
+      final points = <Offset>[];
+      for (final point in r.points) {
+        final p = align(r.floorId, point.dx, point.dy);
+        points.add(
           projectUV((p.dx - minX) / spanX, (p.dy - minY) / spanY, idx) +
               (lifted ? const Offset(0, -_regionH) : Offset.zero),
-      ];
+        );
+      }
+      return points;
     }
 
     // 计算内容包围盒并居中（含通道隆起顶面），保证任意旋转角度都不出画布。
@@ -384,8 +428,10 @@ class BuildingOverviewPainter extends CustomPainter {
       for (final r in graph.regions) ...projectRegion(r, lifted: true),
       for (final fp in graph.floorFootprints)
         for (final contour in fp.contours)
-          for (final p in contour)
-            projectUV((p.dx - minX) / spanX, (p.dy - minY) / spanY,
+          for (final point in contour)
+            projectUV(
+                (align(fp.floorId, point.dx, point.dy).dx - minX) / spanX,
+                (align(fp.floorId, point.dx, point.dy).dy - minY) / spanY,
                 levelIndex[fp.level] ?? 0),
     ];
     var pMinX = double.infinity;
@@ -441,8 +487,11 @@ class BuildingOverviewPainter extends CustomPainter {
       for (final contour in fp.contours) {
         if (contour.length < 3) continue;
         final points = [
-          for (final p in contour)
-            projectUV((p.dx - minX) / spanX, (p.dy - minY) / spanY, idx),
+          for (final point in contour)
+            projectUV(
+                (align(fp.floorId, point.dx, point.dy).dx - minX) / spanX,
+                (align(fp.floorId, point.dx, point.dy).dy - minY) / spanY,
+                idx),
         ];
         final path = Path()..addPolygon(points, true);
         canvas.drawPath(

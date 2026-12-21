@@ -120,6 +120,55 @@ class GraphRegion {
   }
 }
 
+/// 某楼层到建筑统一坐标系的二维相似变换：
+/// p' = (a·x − b·y + tx, b·x + a·y + ty)。
+class FloorTransform {
+  final String floorId;
+  final int level;
+  final double a;
+  final double b;
+  final double tx;
+  final double ty;
+
+  /// 参与估计的共同楼梯数量。
+  final int anchors;
+
+  /// 锚点残差均方根（米），越小说明配准越可信。
+  final double rms;
+
+  /// similarity（≥2 个锚点）/ translation（1 个锚点）/ none（未配准）。
+  final String method;
+
+  const FloorTransform({
+    required this.floorId,
+    required this.level,
+    this.a = 1,
+    this.b = 0,
+    this.tx = 0,
+    this.ty = 0,
+    this.anchors = 0,
+    this.rms = 0,
+    this.method = 'none',
+  });
+
+  Offset apply(Offset p) =>
+      Offset(a * p.dx - b * p.dy + tx, b * p.dx + a * p.dy + ty);
+
+  factory FloorTransform.fromJson(Map<String, dynamic> json) {
+    return FloorTransform(
+      floorId: (json['floorId'] ?? '').toString(),
+      level: (json['level'] as num?)?.toInt() ?? 0,
+      a: (json['a'] as num?)?.toDouble() ?? 1,
+      b: (json['b'] as num?)?.toDouble() ?? 0,
+      tx: (json['tx'] as num?)?.toDouble() ?? 0,
+      ty: (json['ty'] as num?)?.toDouble() ?? 0,
+      anchors: (json['anchors'] as num?)?.toInt() ?? 0,
+      rms: (json['rms'] as num?)?.toDouble() ?? 0,
+      method: (json['method'] ?? 'none').toString(),
+    );
+  }
+}
+
 class FloorGraph {
   final List<GraphNode> nodes;
   final List<GraphEdge> edges;
@@ -134,6 +183,9 @@ class FloorGraph {
   /// 整栋楼立体总览时：各楼层的扫描范围轮廓（带楼层号）。
   final List<FloorFootprint> floorFootprints;
 
+  /// 各楼层到统一建筑坐标系的二维配准变换（按共同楼梯锚点估计）。
+  final List<FloorTransform> floorTransforms;
+
   const FloorGraph({
     required this.nodes,
     required this.edges,
@@ -141,6 +193,7 @@ class FloorGraph {
     this.footprint = const [],
     this.cameraPath = const [],
     this.floorFootprints = const [],
+    this.floorTransforms = const [],
   });
 
   static const empty = FloorGraph(nodes: [], edges: []);
@@ -164,6 +217,9 @@ class FloorGraph {
       cameraPath: _parsePoints(json['cameraPath'] as List<dynamic>?),
       floorFootprints: (json['footprints'] as List<dynamic>? ?? [])
           .map((e) => FloorFootprint.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      floorTransforms: (json['floorTransforms'] as List<dynamic>? ?? [])
+          .map((e) => FloorTransform.fromJson(e as Map<String, dynamic>))
           .toList(),
     );
   }
