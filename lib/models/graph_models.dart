@@ -169,6 +169,30 @@ class FloorTransform {
   }
 }
 
+/// 建筑级尺度标定：把 SLAM3R 的重建单位换算成真实米。
+class BuildingCalibration {
+  /// 真实米 / 重建单位；1.0 表示未标定。
+  final double scaleFactor;
+
+  /// 每层实际层高（米），用于跨层楼梯边的距离。
+  final double floorHeightM;
+
+  const BuildingCalibration({
+    this.scaleFactor = 1.0,
+    this.floorHeightM = 3.0,
+  });
+
+  bool get isCalibrated => (scaleFactor - 1.0).abs() > 1e-6 ||
+      (floorHeightM - 3.0).abs() > 1e-6;
+
+  factory BuildingCalibration.fromJson(Map<String, dynamic> json) {
+    return BuildingCalibration(
+      scaleFactor: (json['scaleFactor'] as num?)?.toDouble() ?? 1.0,
+      floorHeightM: (json['floorHeightM'] as num?)?.toDouble() ?? 3.0,
+    );
+  }
+}
+
 class FloorGraph {
   final List<GraphNode> nodes;
   final List<GraphEdge> edges;
@@ -186,6 +210,9 @@ class FloorGraph {
   /// 各楼层到统一建筑坐标系的二维配准变换（按共同楼梯锚点估计）。
   final List<FloorTransform> floorTransforms;
 
+  /// 建筑级尺度标定（仅整栋楼路网接口返回，单层路网为默认值）。
+  final BuildingCalibration calibration;
+
   const FloorGraph({
     required this.nodes,
     required this.edges,
@@ -194,6 +221,7 @@ class FloorGraph {
     this.cameraPath = const [],
     this.floorFootprints = const [],
     this.floorTransforms = const [],
+    this.calibration = const BuildingCalibration(),
   });
 
   static const empty = FloorGraph(nodes: [], edges: []);
@@ -221,6 +249,10 @@ class FloorGraph {
       floorTransforms: (json['floorTransforms'] as List<dynamic>? ?? [])
           .map((e) => FloorTransform.fromJson(e as Map<String, dynamic>))
           .toList(),
+      calibration: json['calibration'] is Map<String, dynamic>
+          ? BuildingCalibration.fromJson(
+              json['calibration'] as Map<String, dynamic>)
+          : const BuildingCalibration(),
     );
   }
 

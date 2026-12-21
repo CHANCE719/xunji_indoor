@@ -283,6 +283,36 @@ class ApiService {
     return _decodeObject(response);
   }
 
+  // ---------------- 尺度标定 ----------------
+
+  /// 读取建筑尺度标定：比例系数（重建单位 → 米）与实际层高。
+  static Future<BuildingCalibration> getCalibration(
+      String buildingId) async {
+    final response = await _get('/api/buildings/$buildingId/calibration');
+    return BuildingCalibration.fromJson(_decodeObject(response));
+  }
+
+  /// 保存尺度标定。传 fromNodeId + toNodeId + realDistanceM 时由后端用
+  /// 两点的图上距离换算比例；也可直接传 scaleFactor。返回重算的边数。
+  static Future<int> saveCalibration(
+    String buildingId, {
+    double? scaleFactor,
+    double? floorHeightM,
+    String? fromNodeId,
+    String? toNodeId,
+    double? realDistanceM,
+  }) async {
+    final response = await _putJson('/api/buildings/$buildingId/calibration', {
+      if (scaleFactor != null) 'scaleFactor': scaleFactor,
+      if (floorHeightM != null) 'floorHeightM': floorHeightM,
+      if (fromNodeId != null) 'fromNodeId': fromNodeId,
+      if (toNodeId != null) 'toNodeId': toNodeId,
+      if (realDistanceM != null) 'realDistanceM': realDistanceM,
+    });
+    final data = _decodeObject(response);
+    return (data['updatedEdges'] as num?)?.toInt() ?? 0;
+  }
+
   // ---------------- 路网 ----------------
 
   static Future<FloorGraph> getGraph(String floorId) async {

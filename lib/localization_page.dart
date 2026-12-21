@@ -392,7 +392,7 @@ class _LocalizationPageState extends State<LocalizationPage> {
           if (result.distanceMeters != null) ...[
             const SizedBox(height: 4),
             Text(
-              '距该节点约 ${result.distanceMeters!.toStringAsFixed(1)} 米（相对尺度）',
+              '距该节点约 ${result.distanceMeters!.toStringAsFixed(1)} 米',
               style: const TextStyle(
                   color: MijiColors.subText, fontSize: 12),
             ),

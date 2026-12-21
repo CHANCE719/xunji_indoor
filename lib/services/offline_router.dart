@@ -20,18 +20,21 @@ class OfflineRouter {
     // 邻接表（无向图）；边无权值时按端点距离回退。
     final adjacency = <String, List<MapEntry<String, double>>>{};
     final edgeKinds = <String, String>{};
+    final edgeWeights = <String, double>{};
     for (final e in graph.edges) {
       final a = nodes[e.fromNodeId];
       final b = nodes[e.toNodeId];
       if (a == null || b == null) continue;
       var w = e.distance;
       if (w <= 0) {
-        w = _segmentDistance(a, b, e.kind);
+        w = _segmentDistance(graph, a, b, e.kind);
       }
       adjacency.putIfAbsent(a.id, () => []).add(MapEntry(b.id, w));
       adjacency.putIfAbsent(b.id, () => []).add(MapEntry(a.id, w));
       edgeKinds['${a.id}|${b.id}'] = e.kind;
       edgeKinds['${b.id}|${a.id}'] = e.kind;
+      edgeWeights['${a.id}|${b.id}'] = w;
+      edgeWeights['${b.id}|${a.id}'] = w;
     }
 
     final dist = <String, double>{startId: 0};
@@ -77,13 +80,16 @@ class OfflineRouter {
       final from = pathNodes[i];
       final to = pathNodes[i + 1];
       final kind = edgeKinds['${from.id}|${to.id}'];
-      final segment = _segmentDistance(from, to, kind);
+      final segment = edgeWeights['${from.id}|${to.id}'] ??
+          _segmentDistance(graph, from, to, kind);
       if (kind == 'stairs' || from.level != to.level) {
         steps.add(RouteStep(
-            instruction: '经楼梯前往 ${to.level} 层', distance: segment));
+            instruction: '经楼梯前往 ${to.level} 层',
+            distance: _round2(segment)));
       } else {
         final name = to.name.isNotEmpty ? to.name : '下一个节点';
-        steps.add(RouteStep(instruction: '前往 $name', distance: segment));
+        steps.add(
+            RouteStep(instruction: '前往 $name', distance: _round2(segment)));
       }
     }
     steps.add(const RouteStep(instruction: '到达目的地'));
@@ -96,12 +102,16 @@ class OfflineRouter {
     );
   }
 
-  static double _segmentDistance(GraphNode a, GraphNode b, String? kind) {
+  static double _round2(double value) =>
+      (value * 100).roundToDouble() / 100;
+
+  static double _segmentDistance(
+      FloorGraph graph, GraphNode a, GraphNode b, String? kind) {
     if (kind == 'stairs' || a.level != b.level) {
-      return (a.level - b.level).abs() * 3.0;
+      return (a.level - b.level).abs() * graph.calibration.floorHeightM;
     }
     final dx = a.x - b.x;
     final dy = a.y - b.y;
-    return math.sqrt(dx * dx + dy * dy);
+    return math.sqrt(dx * dx + dy * dy) * graph.calibration.scaleFactor;
   }
 }

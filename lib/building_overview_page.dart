@@ -91,6 +91,232 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
     });
   }
 
+  /// 去掉多余的小数 0，让比例/层高显示更干净。
+  static String _fmt(double value) {
+    final text = value.toStringAsFixed(2);
+    return text.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  /// 尺度标定：SLAM3R 的重建尺度没有绝对单位，用「同层两点 + 实测距离」
+  /// 换算出 真实米 / 重建单位 的比例，并重算全楼边距离。
+  Future<void> _openCalibration() async {
+    final graph = _graph;
+    if (graph == null || graph.nodes.isEmpty) return;
+    final current = graph.calibration;
+    final byLevel = <int, List<GraphNode>>{};
+    for (final node in graph.nodes) {
+      byLevel.putIfAbsent(node.level, () => []).add(node);
+    }
+    final levels = byLevel.keys.where((l) => byLevel[l]!.length >= 2).toList()
+      ..sort();
+
+    final heightController =
+        TextEditingController(text: _fmt(current.floorHeightM));
+    final distanceController = TextEditingController();
+    int? level = levels.isEmpty ? null : levels.first;
+    String? fromId;
+    String? toId;
+    String? error;
+    var saving = false;
+
+    final updated = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final nodes = level == null ? const <GraphNode>[] : byLevel[level]!;
+
+            Future<void> save({bool reset = false}) async {
+              if (saving) return;
+              final height =
+                  reset ? 3.0 : double.tryParse(heightController.text.trim());
+              if (height == null || height < 1.5 || height > 20) {
+                setDialogState(() => error = '层高需在 1.5–20 米之间');
+                return;
+              }
+              final rawDistance = distanceController.text.trim();
+              final realDistance = reset ? null : double.tryParse(rawDistance);
+              final twoPoint =
+                  !reset && fromId != null && toId != null && realDistance != null;
+              if (!reset && fromId != null && toId != null && fromId == toId) {
+                setDialogState(() => error = '两个标定点不能相同');
+                return;
+              }
+              if (!reset &&
+                  !twoPoint &&
+                  (fromId != null || toId != null || rawDistance.isNotEmpty)) {
+                setDialogState(() => error = '两点标定需选好同层两个点并填写实际距离');
+                return;
+              }
+              if (!reset &&
+                  !twoPoint &&
+                  (height - current.floorHeightM).abs() < 1e-6) {
+                setDialogState(() => error = '层高没有变化，请填写两点标定或修改层高');
+                return;
+              }
+              setDialogState(() {
+                saving = true;
+                error = null;
+              });
+              try {
+                final count = await ApiService.saveCalibration(
+                  widget.buildingId,
+                  floorHeightM: height,
+                  scaleFactor: reset ? 1.0 : null,
+                  fromNodeId: twoPoint ? fromId : null,
+                  toNodeId: twoPoint ? toId : null,
+                  realDistanceM: twoPoint ? realDistance : null,
+                );
+                if (!dialogContext.mounted) return;
+                Navigator.of(dialogContext).pop(count);
+              } catch (e) {
+                if (!dialogContext.mounted) return;
+                setDialogState(() {
+                  saving = false;
+                  error = e.toString();
+                });
+              }
+            }
+
+            return AlertDialog(
+              title: const Text('尺度标定'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '当前比例 ${_fmt(current.scaleFactor)}（真实米 / 重建单位），'
+                      '层高 ${_fmt(current.floorHeightM)} 米。重建模型没有绝对单位，'
+                      '标定后全楼边距离与导航里程会一起重算。',
+                      style: const TextStyle(
+                          fontSize: 12, color: MijiColors.subText),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: heightController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: '实际层高（米）',
+                        helperText: '用于跨层楼梯边的距离，常见 2.8–4.5 米',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('两点标定（推荐）',
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    if (levels.isEmpty)
+                      const Text('本楼还没有同层两个以上标记点，暂时只能修改层高',
+                          style: TextStyle(
+                              fontSize: 12, color: MijiColors.coral))
+                    else ...[
+                      DropdownButtonFormField<int>(
+                        value: level,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: '所在楼层'),
+                        items: [
+                          for (final item in levels)
+                            DropdownMenuItem(
+                                value: item, child: Text('$item 层')),
+                        ],
+                        onChanged: (value) => setDialogState(() {
+                          level = value;
+                          fromId = null;
+                          toId = null;
+                        }),
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        value: fromId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: '标定点 A'),
+                        items: [
+                          for (final node in nodes)
+                            DropdownMenuItem(
+                                value: node.id, child: Text(_nodeLabel(node))),
+                        ],
+                        onChanged: (value) =>
+                            setDialogState(() => fromId = value),
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        value: toId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: '标定点 B'),
+                        items: [
+                          for (final node in nodes)
+                            DropdownMenuItem(
+                                value: node.id, child: Text(_nodeLabel(node))),
+                        ],
+                        onChanged: (value) =>
+                            setDialogState(() => toId = value),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: distanceController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'A 到 B 的实际距离（米）',
+                          helperText: '用卷尺或已知尺寸量取，例如走廊两端相距 8.5 米',
+                        ),
+                      ),
+                    ],
+                    if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(error!,
+                            style: const TextStyle(
+                                fontSize: 12, color: MijiColors.coral)),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('取消'),
+                ),
+                TextButton(
+                  onPressed: saving ? null : () => save(reset: true),
+                  child: const Text('恢复默认'),
+                ),
+                FilledButton(
+                  onPressed: saving ? null : () => save(),
+                  child: Text(saving ? '保存中…' : '保存'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    heightController.dispose();
+    distanceController.dispose();
+    if (updated == null || !mounted) return;
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('尺度标定已保存，重算 $updated 条边')),
+    );
+  }
+
+  String _nodeLabel(GraphNode node) {
+    final name = node.name.trim();
+    final type = switch (node.type) {
+      'stairs' => '楼梯',
+      'door' => '门',
+      'floor' => '空地',
+      _ => '通道',
+    };
+    return name.isEmpty ? '$type ${node.id}' : '$name（$type）';
+  }
+
   /// 说明各楼层是按什么依据对齐的，避免用户把"未配准"误当成真实位置。
   String _registrationHint(FloorGraph graph) {
     final transforms = graph.floorTransforms;
@@ -134,6 +360,11 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
       title: '楼层立体总览',
       subtitle: widget.buildingName,
       actions: [
+        IconButton(
+          onPressed: _openCalibration,
+          tooltip: '尺度标定',
+          icon: const Icon(Icons.straighten_rounded, color: MijiColors.blue),
+        ),
         IconButton(
           onPressed: _resetView,
           tooltip: '重置视角',
@@ -233,6 +464,22 @@ class _BuildingOverviewPageState extends State<BuildingOverviewPage> {
                       style: const TextStyle(
                           color: MijiColors.subText, fontSize: 11)),
                 ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  graph.calibration.isCalibrated
+                      ? '尺度标定：1 重建单位 = ${_fmt(graph.calibration.scaleFactor)} 米，'
+                          '层高 ${_fmt(graph.calibration.floorHeightM)} 米（右上角直尺图标可重新标定）'
+                      : '尺度未标定：重建单位被直接当作米使用，层高按 '
+                          '${_fmt(graph.calibration.floorHeightM)} 米计算，'
+                          '导航距离可能整体偏大或偏小（右上角直尺图标可标定）',
+                  style: TextStyle(
+                      color: graph.calibration.isCalibrated
+                          ? MijiColors.subText
+                          : MijiColors.coral,
+                      fontSize: 11),
+                ),
+              ),
               if (!hasStairLinks && levelCount > 1)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
