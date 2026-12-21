@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'config/api_config.dart';
@@ -132,6 +133,307 @@ class _HomePageState extends State<HomePage> {
     await Future.wait([_loadHealth(), _loadBuildings(force: true)]);
   }
 
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// 分享地图：展示/生成分享码，可复制或撤销。
+  Future<void> _openShareDialog(Building building) async {
+    if (building.pending) {
+      _showSnack('该建筑还未同步到服务器，请先在首页点「云端同步」');
+      return;
+    }
+    if (!await LocalStore().ensureConnectivity()) {
+      _showSnack('离线状态无法分享，请连接服务器后重试');
+      return;
+    }
+    Map<String, dynamic>? share;
+    String? error;
+    try {
+      share = await ApiService.getBuildingShare(building.id);
+    } catch (e) {
+      error = e.toString();
+    }
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final code = (share?['code'] ?? '').toString();
+          final hasCode = code.isNotEmpty;
+          return AlertDialog(
+            title: Text('分享「${building.name}」'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '把分享码发给其他人，对方在首页「导入分享地图」输入后，'
+                    '就会复制一份到他的地图库：含楼层、路网、区域与 3D 总览'
+                    '（扫描范围/通道/区域），不含点云文件，导入后可以直接导航。',
+                    style: TextStyle(
+                        color: XunJiColors.subText, fontSize: 13, height: 1.5),
+                  ),
+                  const SizedBox(height: 16),
+                  if (hasCode)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 18),
+                      decoration: BoxDecoration(
+                        color: XunJiColors.blue.withOpacity(.08),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        children: [
+                          SelectableText(
+                            code,
+                            style: const TextStyle(
+                              color: XunJiColors.blue,
+                              fontSize: 30,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 6,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text('已被导入 ${share?['importCount'] ?? 0} 次',
+                              style: const TextStyle(
+                                  color: XunJiColors.subText, fontSize: 12)),
+                        ],
+                      ),
+                    )
+                  else if (error == null)
+                    const Text('还没有分享码，点击下方「生成分享码」创建。',
+                        style: TextStyle(color: XunJiColors.subText)),
+                  if (error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(error!,
+                        style: const TextStyle(
+                            color: XunJiColors.coral, fontSize: 12)),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              if (hasCode)
+                TextButton(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: code));
+                    _showSnack('分享码已复制');
+                  },
+                  child: const Text('复制'),
+                ),
+              if (hasCode)
+                TextButton(
+                  onPressed: () async {
+                    try {
+                      await ApiService.revokeBuildingShare(building.id);
+                      setDialogState(() {
+                        share = {'code': null, 'importCount': 0};
+                        error = null;
+                      });
+                    } catch (e) {
+                      setDialogState(() => error = e.toString());
+                    }
+                  },
+                  child: const Text('撤销分享',
+                      style: TextStyle(color: XunJiColors.coral)),
+                ),
+              if (!hasCode)
+                TextButton(
+                  onPressed: () async {
+                    try {
+                      final created =
+                          await ApiService.createBuildingShare(building.id);
+                      setDialogState(() {
+                        share = created;
+                        error = null;
+                      });
+                    } catch (e) {
+                      setDialogState(() => error = e.toString());
+                    }
+                  },
+                  child: const Text('生成分享码'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('关闭'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// 导入分享地图：输入分享码 → 预览 → 导入。
+  Future<void> _openImportDialog() async {
+    if (!await LocalStore().ensureConnectivity()) {
+      _showSnack('离线状态无法导入，请连接服务器后重试');
+      return;
+    }
+    final controller = TextEditingController();
+    Map<String, dynamic>? preview;
+    String? error;
+    bool busy = false;
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          Future<void> lookup() async {
+            final code = controller.text.trim().toUpperCase();
+            if (code.isEmpty) {
+              setDialogState(() => error = '请输入分享码');
+              return;
+            }
+            setDialogState(() {
+              busy = true;
+              error = null;
+              preview = null;
+            });
+            try {
+              final data = await ApiService.previewShare(code);
+              setDialogState(() => preview = data);
+            } catch (e) {
+              setDialogState(() => error = e.toString());
+            } finally {
+              setDialogState(() => busy = false);
+            }
+          }
+
+          Future<void> doImport() async {
+            final code = controller.text.trim().toUpperCase();
+            setDialogState(() {
+              busy = true;
+              error = null;
+            });
+            try {
+              final data = await ApiService.importShare(code);
+              final name = (data['building'] as Map?)?['name']?.toString() ??
+                  '地图';
+              Navigator.pop(dialogContext);
+              _showSnack('已导入「$name」，可直接导航');
+              await _loadBuildings(force: true);
+            } catch (e) {
+              setDialogState(() {
+                error = e.toString();
+                busy = false;
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('导入分享地图'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '输入对方提供的 8 位分享码，导入后会复制一份到你的地图库。',
+                    style: TextStyle(
+                        color: XunJiColors.subText, fontSize: 13, height: 1.5),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: controller,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      hintText: '例如 AB3K7M9Q',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) {
+                      if (preview != null || error != null) {
+                        setDialogState(() {
+                          preview = null;
+                          error = null;
+                        });
+                      }
+                    },
+                  ),
+                  if (busy) ...[
+                    const SizedBox(height: 14),
+                    const LinearProgressIndicator(minHeight: 3),
+                  ],
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(error!,
+                        style: const TextStyle(
+                            color: XunJiColors.coral, fontSize: 12)),
+                  ],
+                  if (preview != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: XunJiColors.mint.withOpacity(.10),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            preview!['name']?.toString() ?? '未命名建筑',
+                            style: const TextStyle(
+                                color: XunJiColors.ink,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${preview!['floorCount'] ?? 0} 个楼层 · '
+                            '${preview!['nodeCount'] ?? 0} 个标记点 · '
+                            '${preview!['edgeCount'] ?? 0} 条通道',
+                            style: const TextStyle(
+                                color: XunJiColors.subText, fontSize: 12),
+                          ),
+                          const SizedBox(height: 4),
+                          Text('分享者：${preview!['ownerName'] ?? '未知'}',
+                              style: const TextStyle(
+                                  color: XunJiColors.subText, fontSize: 12)),
+                          if (preview!['isSelf'] == true) ...[
+                            const SizedBox(height: 6),
+                            const Text('这是你自己分享的建筑，导入会生成一份副本',
+                                style: TextStyle(
+                                    color: XunJiColors.coral, fontSize: 12)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('取消'),
+              ),
+              if (preview == null)
+                TextButton(
+                  onPressed: busy ? null : lookup,
+                  child: const Text('查询'),
+                )
+              else
+                TextButton(
+                  onPressed: busy ? null : doImport,
+                  child: const Text('导入到我的地图库'),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final userManager = context.watch<UserManager>();
@@ -232,7 +534,9 @@ class _HomePageState extends State<HomePage> {
                 const Text('离线模式：地图库来自本地缓存，新建内容待云端同步',
                     style: TextStyle(color: XunJiColors.coral, fontSize: 12)),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              _buildImportTile(),
+              const SizedBox(height: 12),
               _buildBuildings(),
               const SizedBox(height: 24),
             ],
@@ -369,6 +673,45 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _buildImportTile() {
+    return FrostCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      onTap: _openImportDialog,
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: XunJiColors.mint.withOpacity(.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(Icons.qr_code_2_rounded,
+                color: XunJiColors.mint),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('导入分享地图',
+                    style: TextStyle(
+                        color: XunJiColors.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900)),
+                SizedBox(height: 2),
+                Text('输入他人的分享码，立即获得可用地图',
+                    style:
+                        TextStyle(color: XunJiColors.subText, fontSize: 12)),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: XunJiColors.subText),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBuildings() {
     if (_buildingsLoading) {
       return const FrostCard(
@@ -413,6 +756,11 @@ class _HomePageState extends State<HomePage> {
               text: '去采集建图',
               icon: Icons.videocam_rounded,
               onPressed: widget.onOpenCapture,
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: _openImportDialog,
+              child: const Text('或导入他人分享的地图'),
             ),
           ],
         ),
@@ -473,6 +821,12 @@ class _HomePageState extends State<HomePage> {
                         ),
                     ],
                   ),
+                ),
+                IconButton(
+                  tooltip: '分享地图',
+                  icon: const Icon(Icons.ios_share_rounded,
+                      size: 20, color: XunJiColors.subText),
+                  onPressed: () => _openShareDialog(building),
                 ),
                 const Icon(Icons.chevron_right_rounded,
                     color: XunJiColors.subText),

@@ -431,6 +431,42 @@ class ApiService {
     return RouteResult.fromJson(_decodeObject(response));
   }
 
+  // ---------------- 地图分享 ----------------
+
+  /// 查询建筑当前的分享码；未分享时 `code` 为 null。
+  static Future<Map<String, dynamic>> getBuildingShare(
+      String buildingId) async {
+    final response = await _get('/api/buildings/$buildingId/share');
+    return _decodeObject(response);
+  }
+
+  /// 生成（或复用）分享码。
+  static Future<Map<String, dynamic>> createBuildingShare(
+      String buildingId) async {
+    final response = await _postJson('/api/buildings/$buildingId/share', {});
+    return _decodeObject(response);
+  }
+
+  /// 撤销分享，旧的分享码立即失效。
+  static Future<void> revokeBuildingShare(String buildingId) async {
+    final response = await _delete('/api/buildings/$buildingId/share');
+    _ensureSuccess(response);
+  }
+
+  /// 导入前预览分享内容。
+  static Future<Map<String, dynamic>> previewShare(String code) async {
+    final response =
+        await _get('/api/shares/${Uri.encodeComponent(code.trim())}');
+    return _decodeObject(response);
+  }
+
+  /// 凭分享码导入一份地图副本到当前账号。
+  static Future<Map<String, dynamic>> importShare(String code) async {
+    final response = await _postJson(
+        '/api/shares/${Uri.encodeComponent(code.trim())}/import', {});
+    return _decodeObject(response);
+  }
+
   // ---------------- 点云预览 ----------------
 
   /// 获取降采样后的彩色点云，返回 `{floorId, pointCount, bounds, points}`，
