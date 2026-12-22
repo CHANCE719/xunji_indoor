@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import 'config/api_config.dart';
 import 'models/building.dart';
 import 'services/api_service.dart';
 import 'services/local_store.dart';
@@ -1034,11 +1033,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           fontWeight: FontWeight.w900),
                     ),
                     const SizedBox(height: 2),
-                    Text(ApiConfig.baseUrl,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: MijiColors.subText, fontSize: 12)),
+                    Text(
+                      _healthLoading
+                          ? '正在连接云端服务…'
+                          : _healthError != null
+                              ? '请检查网络，或在「设置」中修改服务地址'
+                              : '路网、账号与三维服务均可用',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: MijiColors.subText, fontSize: 12),
+                    ),
                   ],
                 ),
               ),
