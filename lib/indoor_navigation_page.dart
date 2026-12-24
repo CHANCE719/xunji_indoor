@@ -512,6 +512,73 @@ class NavigationPageState extends State<NavigationPage> {
     });
   }
 
+  /// 在寻路卡片里换建筑：换完立即以新楼为目标，避免一直在同一栋楼里找地点。
+  Future<void> _pickWayfindingBuilding() async {
+    if (_buildings.isEmpty) {
+      await _loadBuildings();
+      if (!mounted || _buildings.isEmpty) return;
+    }
+    final picked = await showModalBottomSheet<Building>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '选择建筑',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: MijiColors.text,
+                  ),
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: _buildings
+                    .map(
+                      (building) => ListTile(
+                        title: Text(
+                          building.name,
+                          style: const TextStyle(
+                              fontSize: 14, color: MijiColors.text),
+                        ),
+                        subtitle: Text(
+                          building.floorCount > 0
+                              ? '${building.floorCount} 层'
+                              : '还没有楼层',
+                          style: const TextStyle(
+                              fontSize: 12, color: MijiColors.subText),
+                        ),
+                        trailing: building.id == _selectedBuilding?.id
+                            ? const Icon(Icons.check_rounded,
+                                color: MijiColors.blue)
+                            : null,
+                        onTap: () => Navigator.of(sheetContext).pop(building),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await _selectBuilding(picked);
+  }
+
   Future<void> _submitNaturalLanguage() async {
     final text = _nlInput.text.trim();
     final building = _selectedBuilding;
@@ -797,6 +864,35 @@ class NavigationPageState extends State<NavigationPage> {
           const Text(
             '说一句“带我去最近的洗手间”“去放射科”，自动识别目的地、算路线并语音播报',
             style: TextStyle(color: MijiColors.subText, fontSize: 11, height: 1.4),
+          ),
+          // 当前建筑：点一下直接换楼，避免一直在同一栋楼里找地点
+          GestureDetector(
+            onTap: _pickWayfindingBuilding,
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.apartment_rounded,
+                      size: 15, color: MijiColors.subText),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      '当前建筑：${_selectedBuilding?.name ?? '未选择'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: MijiColors.subText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.expand_more_rounded,
+                      size: 15, color: MijiColors.subText),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 10),
           Row(

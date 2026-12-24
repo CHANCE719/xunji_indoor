@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../miji_visual_system.dart';
 import '../models/agent_plan.dart';
 import '../models/building.dart';
 import '../services/api_service.dart';
 import '../services/local_store.dart';
+import '../services/user_namespace.dart';
 import '../services/voice_service.dart';
 import '../user_manager.dart';
 
@@ -68,8 +70,14 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
   String? _error;
   List<_AgentItem> _items = [];
   List<Building> _buildings = [];
+
+  /// 当前对话所属建筑：面板顶部可切换，选择结果按账号记住。
+  Building? _selected;
   String? _buildingId;
 
+  static const String _buildingKey = 'miji_agent_building';
+
+  /// 面板上下文用当前页 + 已选建筑；没选建筑时由后端按账号兜底。
   bool get _offline => LocalStore().isOffline;
 
   @override
@@ -87,16 +95,42 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
     super.dispose();
   }
 
-  /// 载入建筑列表：只有一栋时直接作为上下文，省掉「哪栋楼」的追问。
+  /// 载入建筑列表：优先沿用上次选的建筑，其次选最近有楼层的，避免总是落到某栋空楼。
   Future<void> _loadBuildings() async {
     try {
       final userId =
           Provider.of<UserManager>(context, listen: false).currentUser?.id;
-      final buildings = await LocalStore().loadBuildings(userId: userId);
+      // 只保留已同步到云端的建筑：本地待同步建筑的 id 后端认不出来
+      final buildings = (await LocalStore().loadBuildings(userId: userId))
+          .where((building) => !building.pending)
+          .toList();
       if (!mounted) return;
+
+      final prefs = await SharedPreferences.getInstance();
+      final savedId = prefs.getString(
+          '${await cacheNamespace()}_$_buildingKey');
+
+      Building? chosen;
+      for (final building in buildings) {
+        if (building.id == savedId) {
+          chosen = building;
+          break;
+        }
+      }
+      if (chosen == null) {
+        for (final building in buildings) {
+          if (building.floorCount > 0) {
+            chosen = building;
+            break;
+          }
+        }
+      }
+      chosen ??= buildings.isEmpty ? null : buildings.first;
+
       setState(() {
         _buildings = buildings;
-        if (buildings.length == 1) _buildingId = buildings.first.id;
+        _selected = chosen;
+        _buildingId = chosen?.id;
       });
     } catch (_) {
       // 地图列表拉不到不影响一句话入口，后端会基于账号数据理解
@@ -162,8 +196,15 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
       setState(() {
         _reply = plan.reply;
         _items = plan.actions.map((action) => _AgentItem(action: action)).toList();
+        // 用户没选建筑时用后端实际使用的建筑回填，让顶部「当前建筑」不再空白
         if (_buildingId == null && plan.buildingId != null) {
           _buildingId = plan.buildingId;
+          for (final building in _buildings) {
+            if (building.id == plan.buildingId) {
+              _selected = building;
+              break;
+            }
+          }
         }
       });
       _input.clear();
@@ -292,6 +333,92 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
     _submit();
   }
 
+  /// 切换建筑：面板里的导航、诊断、建层都以当前建筑为准，选择按账号记住。
+  Future<void> _pickBuilding() async {
+    if (_buildings.isEmpty) {
+      await _loadBuildings();
+      if (!mounted) return;
+      if (_buildings.isEmpty) {
+        setState(() => _error = '还没有可选的建筑，请先在首页完成云端同步');
+        return;
+      }
+    }
+    final pickedId = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '选择建筑',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: MijiColors.text,
+                  ),
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: _buildings
+                    .map(
+                      (building) => ListTile(
+                        title: Text(
+                          building.name,
+                          style: const TextStyle(
+                              fontSize: 14, color: MijiColors.text),
+                        ),
+                        subtitle: Text(
+                          building.floorCount > 0
+                              ? '${building.floorCount} 层'
+                              : '还没有楼层',
+                          style: const TextStyle(
+                              fontSize: 12, color: MijiColors.subText),
+                        ),
+                        trailing: building.id == _buildingId
+                            ? const Icon(Icons.check_rounded,
+                                color: MijiColors.blue)
+                            : null,
+                        onTap: () => Navigator.of(sheetContext).pop(building.id),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (pickedId == null || !mounted) return;
+
+    Building? chosen;
+    for (final building in _buildings) {
+      if (building.id == pickedId) {
+        chosen = building;
+        break;
+      }
+    }
+    setState(() {
+      _selected = chosen;
+      _buildingId = pickedId;
+      _error = null;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        '${await cacheNamespace()}_$_buildingKey', pickedId);
+  }
+
   Future<void> _copy(String text) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
@@ -326,6 +453,7 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
                 ),
               ),
               _header(),
+              _buildingBar(),
               Flexible(child: _body()),
               _inputBar(),
             ],
@@ -373,6 +501,54 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
           IconButton(
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(Icons.close_rounded, color: MijiColors.subText),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 当前建筑条：一句话办事默认作用在这栋楼上，点这里随时换楼。
+  Widget _buildingBar() {
+    final name = _selected?.name ?? '按账号自动选择';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onTap: _pickBuilding,
+              behavior: HitTestBehavior.opaque,
+              child: Row(
+                children: [
+                  const Icon(Icons.apartment_rounded,
+                      size: 16, color: MijiColors.subText),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      '当前建筑：$name',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: MijiColors.subText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.expand_more_rounded,
+                      size: 16, color: MijiColors.subText),
+                ],
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _pickBuilding,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('切换建筑', style: TextStyle(fontSize: 12.5)),
           ),
         ],
       ),
