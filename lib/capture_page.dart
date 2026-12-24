@@ -64,6 +64,11 @@ class _CapturePageState extends State<CapturePage> {
   Timer? _jobTimer;
   bool _cancelling = false;
 
+  // 建图质量诊断
+  Map<String, dynamic>? _quality;
+  bool _qualityLoading = false;
+  String? _qualityError;
+
   @override
   void initState() {
     super.initState();
@@ -753,6 +758,7 @@ class _CapturePageState extends State<CapturePage> {
       _uploadError = null;
       _job = null;
       _jobId = null;
+      _clearQuality();
     });
     try {
       final jobId = await ApiService.reconstructFloor(
@@ -837,6 +843,8 @@ class _CapturePageState extends State<CapturePage> {
         }
         _showSnack('重建完成，路网已生成');
         widget.onUploaded?.call();
+        // 重建完成后自动跑一次质量诊断，直接在任务卡下方展示
+        await _loadQuality(ai: true);
       } else if (status == 'failed') {
         _jobTimer?.cancel();
         setState(() {
@@ -863,6 +871,63 @@ class _CapturePageState extends State<CapturePage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// 拉取当前楼层的建图质量诊断；ai=true 时才请大模型写人话建议。
+  Future<void> _loadQuality({bool ai = true}) async {
+    final floorId = _floorId;
+    if (floorId == null || _qualityLoading) return;
+    if (floorId.startsWith('local_')) {
+      setState(() => _qualityError = '本地新建的楼层还没同步到云端，先上传建图后再诊断');
+      return;
+    }
+    if (!await LocalStore().ensureConnectivity()) {
+      if (!mounted) return;
+      setState(() => _qualityError = '离线时不支持质量诊断，联网后再试');
+      return;
+    }
+    setState(() {
+      _qualityLoading = true;
+      _qualityError = null;
+    });
+    try {
+      final data = await ApiService.getFloorQuality(floorId, ai: ai);
+      if (!mounted) return;
+      setState(() {
+        _quality = data;
+        _qualityLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _qualityError = e.toString();
+        _qualityLoading = false;
+      });
+    }
+  }
+
+  void _clearQuality() {
+    _quality = null;
+    _qualityError = null;
+  }
+
+  /// 切换楼层：清掉旧的诊断结果，已建好的楼层顺手拉一份规则版概览。
+  Future<void> _onFloorChanged(String? id) async {
+    if (id == null || id == _floorId) return;
+    setState(() {
+      _floorId = id;
+      _clearQuality();
+    });
+    FloorInfo? floor;
+    for (final item in _floors) {
+      if (item.id == id) {
+        floor = item;
+        break;
+      }
+    }
+    if (floor != null && !floor.pending && floor.status == 'ready') {
+      await _loadQuality(ai: false);
+    }
   }
 
   @override
@@ -947,6 +1012,10 @@ class _CapturePageState extends State<CapturePage> {
               const SizedBox(height: 12),
               _buildJobCard(),
             ],
+            if (_quality != null || _qualityLoading || _qualityError != null) ...[
+              const SizedBox(height: 12),
+              _buildQualityCard(),
+            ],
             const SizedBox(height: 100),
           ],
         ),
@@ -1007,7 +1076,10 @@ class _CapturePageState extends State<CapturePage> {
                     .toList(),
                 onChanged: (id) {
                   if (id == null) return;
-                  setState(() => _buildingId = id);
+                  setState(() {
+                    _buildingId = id;
+                    _clearQuality();
+                  });
                   _loadFloors(id);
                 },
               ),
@@ -1050,7 +1122,7 @@ class _CapturePageState extends State<CapturePage> {
                               overflow: TextOverflow.ellipsis),
                         ))
                     .toList(),
-                onChanged: (id) => setState(() => _floorId = id),
+                onChanged: _onFloorChanged,
               ),
             ),
         ],
@@ -1460,6 +1532,228 @@ class _CapturePageState extends State<CapturePage> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildQualityCard() {
+    if (_quality == null) {
+      if (_qualityLoading) {
+        return FrostCard(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: const [
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              SizedBox(width: 10),
+              Text('正在诊断建图质量…',
+                  style: TextStyle(color: MijiColors.subText, fontSize: 12)),
+            ],
+          ),
+        );
+      }
+      return FrostCard(
+        padding: const EdgeInsets.all(14),
+        child: Text(_qualityError ?? '质量诊断失败',
+            style: const TextStyle(color: MijiColors.coral, fontSize: 12)),
+      );
+    }
+
+    final data = _quality!;
+    final score = (data['score'] as num?)?.toInt() ?? 0;
+    final grade = (data['grade'] ?? '').toString();
+    final diagnosis = (data['diagnosis'] ?? '').toString();
+    final source = (data['source'] ?? 'rule').toString();
+    final metrics = data['metrics'] is Map
+        ? Map<String, dynamic>.from(data['metrics'] as Map)
+        : <String, dynamic>{};
+    final issues = (data['issues'] as List<dynamic>? ?? const [])
+        .map((item) => item.toString())
+        .toList();
+    final suggestions = (data['suggestions'] as List<dynamic>? ?? const [])
+        .map((item) => item.toString())
+        .toList();
+
+    final coverage = (metrics['largestComponentRatio'] as num?)?.toDouble();
+    final cycles = (metrics['cycles'] as num?)?.toInt();
+    final deadEnds = (metrics['deadEndCount'] as num?)?.toInt();
+    final density = (metrics['density'] as num?)?.toDouble();
+    final namedRatio = (metrics['namedRatio'] as num?)?.toDouble();
+
+    final color = score >= 85
+        ? MijiColors.mint
+        : score >= 70
+            ? MijiColors.blue
+            : score >= 55
+                ? const Color(0xFFE8A33D)
+                : MijiColors.coral;
+
+    return FrostCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.fact_check_rounded, color: color),
+              const SizedBox(width: 8),
+              const Text('建图质量诊断',
+                  style: TextStyle(
+                      color: MijiColors.ink, fontWeight: FontWeight.w900)),
+              if (_qualityLoading) ...[
+                const SizedBox(width: 8),
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ],
+              const Spacer(),
+              if (source == 'ai')
+                Container(
+                  margin: const EdgeInsets.only(right: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: MijiColors.purple.withOpacity(.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text('AI',
+                      style: TextStyle(
+                          color: MijiColors.purple,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700)),
+                ),
+              Text('$score 分 · $grade',
+                  style: TextStyle(
+                      color: color, fontWeight: FontWeight.w900)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (coverage != null)
+                _qualityChip('连通 ${(coverage * 100).round()}%'),
+              if (cycles != null) _qualityChip('闭环 $cycles 处'),
+              if (deadEnds != null) _qualityChip('断头路 $deadEnds'),
+              if (density != null)
+                _qualityChip('点云 ${(density / 1000).round()} 千点/㎡'),
+              if (namedRatio != null)
+                _qualityChip('命名 ${(namedRatio * 100).round()}%'),
+            ],
+          ),
+          if (diagnosis.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                color: color.withOpacity(.10),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                diagnosis,
+                style: const TextStyle(
+                    color: MijiColors.text, fontSize: 12.5, height: 1.5),
+              ),
+            ),
+          ],
+          if (issues.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            ...issues.take(3).map(
+                  (issue) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.error_outline_rounded,
+                            size: 14, color: MijiColors.coral),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(issue,
+                              style: const TextStyle(
+                                  color: MijiColors.text,
+                                  fontSize: 12,
+                                  height: 1.4)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+          if (suggestions.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            ...suggestions.take(2).map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.tips_and_updates_outlined,
+                            size: 14, color: MijiColors.blue),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(item,
+                              style: const TextStyle(
+                                  color: MijiColors.subText,
+                                  fontSize: 12,
+                                  height: 1.4)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton.icon(
+                onPressed:
+                    _qualityLoading ? null : () => _loadQuality(ai: false),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('重新计算'),
+              ),
+              const SizedBox(width: 4),
+              OutlinedButton.icon(
+                onPressed:
+                    _qualityLoading ? null : () => _loadQuality(ai: true),
+                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                label: const Text('AI 诊断'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: MijiColors.blue,
+                  side: BorderSide(color: MijiColors.blue.withOpacity(.5)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  textStyle: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _qualityChip(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: MijiColors.blue.withOpacity(.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(text,
+          style: const TextStyle(
+              color: MijiColors.blue,
+              fontSize: 11,
+              fontWeight: FontWeight.w700)),
     );
   }
 

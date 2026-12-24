@@ -438,6 +438,33 @@ class ApiService {
     }
   }
 
+  // ---------------- 建图质量诊断 ----------------
+
+  /// 建图质量诊断：返回得分、指标（连通、闭环、断头路、点云密度）与建议。
+  /// ai=true 时由大模型把人话诊断写在 `diagnosis` 里。
+  static Future<Map<String, dynamic>> getFloorQuality(
+    String floorId, {
+    bool ai = true,
+  }) async {
+    try {
+      final response = await http
+          .get(
+            ApiConfig.endpoint(
+              '/api/floors/$floorId/quality',
+              query: {'ai': ai ? 'true' : 'false'},
+            ),
+            headers: _authHeaders,
+          )
+          .timeout(const Duration(seconds: 45));
+      return _decodeObject(response);
+    } on TimeoutException {
+      throw ApiException('质量诊断超时，请稍后重试');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('质量诊断失败：$e');
+    }
+  }
+
   // ---------------- 摄像头定位 ----------------
 
   static Future<LocalizationResult> locateByImage({
