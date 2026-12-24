@@ -499,13 +499,23 @@ class _CapturePageState extends State<CapturePage> {
     try {
       final floors = await LocalStore().loadFloors(buildingId);
       if (!mounted) return;
+      final selected = floors.any((e) => e.id == _floorId)
+          ? _floorId
+          : (floors.isEmpty ? null : floors.first.id);
       setState(() {
         _floors = floors;
         _floorsLoading = false;
-        _floorId = floors.any((e) => e.id == _floorId)
-            ? _floorId
-            : (floors.isEmpty ? null : floors.first.id);
+        _floorId = selected;
       });
+      // 首次进入页面会自动选中第一层，这里顺手把已建好楼层的质量概览拉出来，
+      // 否则用户不改楼层就永远看不到诊断卡。
+      final selectedFloors =
+          floors.where((item) => item.id == selected).toList();
+      if (selectedFloors.isNotEmpty &&
+          !selectedFloors.first.pending &&
+          selectedFloors.first.status == 'ready') {
+        await _loadQuality(ai: false);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -1036,10 +1046,8 @@ class _CapturePageState extends State<CapturePage> {
               const SizedBox(height: 12),
               _buildJobCard(),
             ],
-            if (_quality != null || _qualityLoading || _qualityError != null) ...[
-              const SizedBox(height: 12),
-              _buildQualityCard(),
-            ],
+            const SizedBox(height: 12),
+            _buildQualityCard(),
             const SizedBox(height: 100),
           ],
         ),
@@ -1672,8 +1680,47 @@ class _CapturePageState extends State<CapturePage> {
       }
       return FrostCard(
         padding: const EdgeInsets.all(14),
-        child: Text(_qualityError ?? '质量诊断失败',
-            style: const TextStyle(color: MijiColors.coral, fontSize: 12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.fact_check_rounded,
+                    color: MijiColors.blue, size: 20),
+                const SizedBox(width: 8),
+                const Text('建图质量诊断',
+                    style: TextStyle(
+                        color: MijiColors.ink,
+                        fontWeight: FontWeight.w900)),
+                const Spacer(),
+                if (_floorId != null)
+                  TextButton(
+                    onPressed: () => _loadQuality(ai: false),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text('开始诊断'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _floorId == null
+                  ? '先在上方选择建筑与楼层，再诊断该层的路网质量。'
+                  : '查看该楼层的连通率、闭环、断头路与点云密度，并按建议补拍。'
+                      '点「开始诊断」只算指标，出结果后可再点「AI 诊断」。',
+              style: const TextStyle(
+                  color: MijiColors.subText, fontSize: 11, height: 1.45),
+            ),
+            if (_qualityError != null) ...[
+              const SizedBox(height: 6),
+              Text(_qualityError!,
+                  style: const TextStyle(
+                      color: MijiColors.coral, fontSize: 11)),
+            ],
+          ],
+        ),
       );
     }
 
