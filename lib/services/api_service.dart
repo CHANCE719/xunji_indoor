@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../models/agent_plan.dart';
 import '../models/building.dart';
 import '../models/graph_models.dart';
 import '../models/localization_result.dart';
@@ -438,6 +439,81 @@ class ApiService {
     } catch (e) {
       if (e is ApiException) rethrow;
       throw ApiException('AI 请求失败：$e');
+    }
+  }
+
+  // ---------------- 全局 AI（一句话办事） ----------------
+
+  /// 把一句话翻译成结构化动作计划；后端负责白名单校验与规则兜底。
+  /// [page] / [buildingId] / [floorId] 是界面上下文，帮模型省去「哪栋楼」的追问。
+  static Future<AgentPlan> planAgentCommand({
+    required String text,
+    String? page,
+    String? buildingId,
+    String? floorId,
+    bool offline = false,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            ApiConfig.endpoint('/api/agent/plan'),
+            headers: {
+              ..._authHeaders,
+              'Content-Type': 'application/json; charset=utf-8',
+            },
+            body: json.encode({
+              'text': text,
+              'context': {
+                if (page != null) 'page': page,
+                if (buildingId != null) 'buildingId': buildingId,
+                if (floorId != null) 'floorId': floorId,
+                'offline': offline,
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 45));
+      return AgentPlan.fromJson(_decodeObject(response));
+    } on TimeoutException {
+      throw ApiException('AI 理解超时，请稍后重试');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('AI 理解失败：$e');
+    }
+  }
+
+  /// 执行计划里的单个动作；写动作必须由用户在确认卡同意后再调用。
+  static Future<AgentExecutionResult> executeAgentAction({
+    required String type,
+    Map<String, dynamic> args = const {},
+    String? page,
+    String? buildingId,
+    bool offline = false,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            ApiConfig.endpoint('/api/agent/execute'),
+            headers: {
+              ..._authHeaders,
+              'Content-Type': 'application/json; charset=utf-8',
+            },
+            body: json.encode({
+              'type': type,
+              'args': args,
+              'context': {
+                if (page != null) 'page': page,
+                if (buildingId != null) 'buildingId': buildingId,
+                'offline': offline,
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 45));
+      return AgentExecutionResult.fromJson(_decodeObject(response));
+    } on TimeoutException {
+      throw ApiException('执行超时，请稍后重试');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('执行失败：$e');
     }
   }
 

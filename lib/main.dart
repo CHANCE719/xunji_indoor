@@ -19,6 +19,7 @@ import 'theme_manager.dart';
 import 'user_home_page.dart';
 import 'user_manager.dart';
 import 'miji_visual_system.dart';
+import 'widgets/agent_command_sheet.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -187,6 +188,52 @@ class _MainScreenState extends State<MainScreen> {
 
   int get _barIndex => _index;
 
+  /// 当前页面标识，作为 AI 理解上下文上报。
+  String get _pageKey => switch (_index) {
+        1 => 'history',
+        2 => 'profile',
+        _ => 'home',
+      };
+
+  /// 全局 AI 入口：任何 Tab 下都能一句话办事。
+  void _openAgentCommand() {
+    AgentCommandSheet.show(
+      context,
+      page: _pageKey,
+      onOpenPage: _handleOpenPage,
+    );
+  }
+
+  /// AI 的跳页动作：底部 Tab 直接切换，其余页面走命名路由或现有推页流程。
+  void _handleOpenPage(String page) {
+    switch (page) {
+      case 'home':
+        _selectTab(0);
+        break;
+      case 'history':
+        _selectTab(1);
+        break;
+      case 'profile':
+        _selectTab(2);
+        break;
+      case 'navigation':
+        _pushNavigation();
+        break;
+      case 'capture':
+        _pushCapture();
+        break;
+      case 'assistant':
+        Navigator.of(context).pushNamed('/assistant');
+        break;
+      case 'settings':
+        Navigator.of(context).pushNamed('/settings');
+        break;
+      case 'help':
+        Navigator.of(context).pushNamed('/help');
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -211,6 +258,13 @@ class _MainScreenState extends State<MainScreen> {
       bottomNavigationBar: MijiBottomBar(
         currentIndex: _barIndex,
         onSelected: _selectTab,
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _openAgentCommand,
+        tooltip: 'AI 助手',
+        backgroundColor: MijiColors.blue,
+        foregroundColor: Colors.white,
+        child: const Icon(Icons.auto_awesome),
       ),
     );
   }
