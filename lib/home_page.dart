@@ -29,9 +29,8 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
-  bool _healthLoading = true;
-  String? _healthError;
-  Map<String, dynamic>? _health;
+  /// 首页 AI 入口输入框
+  final TextEditingController _assistantInput = TextEditingController();
 
   bool _buildingsLoading = true;
   String? _buildingsError;
@@ -52,7 +51,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadHealth();
     _loadBuildings();
     _autoSyncTimer =
         Timer.periodic(const Duration(seconds: 30), (_) => _autoSync());
@@ -62,6 +60,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _autoSyncTimer?.cancel();
+    _assistantInput.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -79,28 +78,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (userId != _lastUserId) {
       _lastUserId = userId;
       _loadBuildings();
-    }
-  }
-
-  Future<void> _loadHealth() async {
-    setState(() {
-      _healthLoading = true;
-      _healthError = null;
-    });
-    try {
-      final health = await ApiService.health();
-      if (!mounted) return;
-      setState(() {
-        _health = health;
-        _healthLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _healthError = e.toString();
-        _health = null;
-        _healthLoading = false;
-      });
     }
   }
 
@@ -188,7 +165,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshAll() async {
-    await Future.wait([_loadHealth(), _loadBuildings(force: true)]);
+    await _loadBuildings(force: true);
   }
 
   /// 一键缓存整栋楼：各层路网 + 整栋路网写本地，之后离线也能看地图与 3D 总览。
@@ -916,12 +893,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             fontWeight: FontWeight.w900,
                             letterSpacing: -1)),
                   ),
-                  MijiCircleIconButton(
-                    icon: Icons.smart_toy_rounded,
-                    onTap: () =>
-                        Navigator.pushNamed(context, '/assistant'),
-                  ),
-                  const SizedBox(width: 10),
                   MijiAvatar(
                     url: userManager.isLoggedIn
                         ? userManager.currentUser?.avatarUrl
@@ -937,7 +908,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       fontSize: 16,
                       fontWeight: FontWeight.w600)),
               const SizedBox(height: 22),
-              _buildServerCard(),
+              _buildAssistantEntry(),
+              const SizedBox(height: 10),
+              _buildSyncRow(),
               const SizedBox(height: 20),
               Row(
                 children: [
@@ -987,143 +960,97 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildServerCard() {
-    final connected = _health?['status'] == 'ok';
-    final Color color = _healthError != null
-        ? MijiColors.coral
-        : connected
-            ? MijiColors.mint
-            : MijiColors.subText;
-
+  /// 首页 AI 入口：把原来服务器状态卡的位置换成一句提问 + 输入框。
+  Widget _buildAssistantEntry() {
     return FrostCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color.withOpacity(.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  _healthError != null
-                      ? Icons.cloud_off_rounded
-                      : Icons.dns_rounded,
-                  color: color,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _healthLoading
-                          ? '正在检查服务器...'
-                          : _healthError != null
-                              ? '服务器未连接'
-                              : '服务器已连接',
-                      style: const TextStyle(
-                          color: MijiColors.ink,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _healthLoading
-                          ? '正在连接云端服务…'
-                          : _healthError != null
-                              ? '请检查网络，或在「设置」中修改服务地址'
-                              : '路网、账号与三维服务均可用',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: MijiColors.subText, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(
-                onPressed: () async {
-                  await Navigator.pushNamed(context, '/settings');
-                  _loadHealth();
-                  _loadBuildings();
-                },
-                child: const Text('设置'),
-              ),
-            ],
-          ),
-          if (_healthLoading) ...[
-            const SizedBox(height: 12),
-            const LinearProgressIndicator(minHeight: 3),
-          ] else if (_healthError != null) ...[
-            const SizedBox(height: 10),
-            Text(_healthError!,
-                style:
-                    const TextStyle(color: MijiColors.coral, fontSize: 12)),
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _loadHealth,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('重试'),
-              ),
+          const Text('今天想探索哪里？',
+              style: TextStyle(
+                  color: MijiColors.ink,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900)),
+          const SizedBox(height: 10),
+          Container(
+            padding:
+                const EdgeInsets.only(left: 14, right: 2, top: 2, bottom: 2),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(.72),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: MijiColors.blue.withOpacity(.18)),
             ),
-          ] else ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            child: Row(
               children: [
-                _statusChip('数据库', _health?['database'] == true),
-                _statusChip('GPU', _health?['gpu'] == true),
-                _statusChip('SLAM3R', _health?['slam3r'] == true),
+                Expanded(
+                  child: TextField(
+                    controller: _assistantInput,
+                    minLines: 1,
+                    maxLines: 3,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _openAssistant(),
+                    style:
+                        const TextStyle(color: MijiColors.ink, fontSize: 14),
+                    decoration: const InputDecoration(
+                      hintText: '想做什么，或想问什么…',
+                      hintStyle:
+                          TextStyle(color: MijiColors.subText, fontSize: 13),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: _openAssistant,
+                  icon: const Icon(Icons.arrow_upward_rounded),
+                  color: MijiColors.blue,
+                  tooltip: '发送给 AI 助手',
+                ),
               ],
             ),
-            if ((_health?['message'] ?? '').toString().isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(_health!['message'].toString(),
-                  style: const TextStyle(
-                      color: MijiColors.subText, fontSize: 12)),
-            ],
-          ],
-          const SizedBox(height: 6),
-          if (_pendingCount > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('$_pendingCount 项本地数据待同步，联网后会自动重试',
-                  style:
-                      const TextStyle(color: MijiColors.coral, fontSize: 12)),
-            ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: _syncing ? null : _syncNow,
-              icon: const Icon(Icons.cloud_sync_rounded, size: 18),
-              label: Text(_syncing ? '同步中...' : '云端同步'),
-            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '可以输入你想做的事，比如「带我去最近的洗手间」，我会给出路线或方案；'
+            '也可以输入想问的问题，我告诉你怎么用觅迹。',
+            style: TextStyle(
+                color: MijiColors.subText, fontSize: 12, height: 1.45),
           ),
         ],
       ),
     );
   }
 
-  Widget _statusChip(String label, bool ok) {
-    final color = ok ? MijiColors.mint : MijiColors.coral;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withOpacity(.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text('$label ${ok ? '正常' : '不可用'}',
-          style: TextStyle(
-              color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+  /// 把输入内容带到 AI 助手页并自动发送；空内容则直接进入对话页。
+  void _openAssistant() {
+    final text = _assistantInput.text.trim();
+    _assistantInput.clear();
+    Navigator.pushNamed(
+      context,
+      '/assistant',
+      arguments: text.isEmpty ? null : text,
+    );
+  }
+
+  /// 服务器状态卡已下线（设置页可看），这里只保留本地待同步提示与手动同步入口。
+  Widget _buildSyncRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: _pendingCount > 0
+              ? Text('$_pendingCount 项本地数据待同步，联网后会自动重试',
+                  style:
+                      const TextStyle(color: MijiColors.coral, fontSize: 12))
+              : const SizedBox.shrink(),
+        ),
+        TextButton.icon(
+          onPressed: _syncing ? null : _syncNow,
+          icon: const Icon(Icons.cloud_sync_rounded, size: 18),
+          label: Text(_syncing ? '同步中...' : '云端同步'),
+        ),
+      ],
     );
   }
 

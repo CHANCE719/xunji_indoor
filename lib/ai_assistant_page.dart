@@ -4,7 +4,10 @@ import 'services/api_service.dart';
 import 'miji_visual_system.dart';
 
 class AiAssistantPage extends StatefulWidget {
-  const AiAssistantPage({super.key});
+  /// 从首页输入框带入的首句提问，进入后自动发送。
+  final String? initialMessage;
+
+  const AiAssistantPage({super.key, this.initialMessage});
 
   @override
   State<AiAssistantPage> createState() => _AiAssistantPageState();
@@ -23,6 +26,18 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
   final List<_AiMessage> _messages = [];
   bool _sending = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialMessage?.trim();
+    if (initial != null && initial.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _input.text = initial;
+        _send();
+      });
+    }
+  }
 
   @override
   void dispose() {

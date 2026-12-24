@@ -125,7 +125,13 @@ class _MyAppState extends State<MyApp> {
               '/settings': (context) => const SettingsPage(),
               '/history': (context) => const HistoryPage(),
               '/help': (context) => const HelpPage(),
-              '/assistant': (context) => const AiAssistantPage(),
+              '/assistant': (context) {
+                // 首页输入框会把首句提问作为路由参数带进来，进入后自动发送。
+                final args = ModalRoute.of(context)?.settings.arguments;
+                return AiAssistantPage(
+                  initialMessage: args is String ? args : null,
+                );
+              },
               '/privacy': (context) => const PrivacyPolicyPage(),
             },
           );
