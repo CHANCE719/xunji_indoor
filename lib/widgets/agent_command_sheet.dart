@@ -484,7 +484,7 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: const [
                 Text(
-                  'AI 助手',
+                  '一键导航',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
@@ -492,7 +492,7 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
                   ),
                 ),
                 Text(
-                  '一句话办事：查询、导航、诊断、建层',
+                  '一键完成：查询、导航、诊断',
                   style: TextStyle(fontSize: 12, color: MijiColors.subText),
                 ),
               ],
