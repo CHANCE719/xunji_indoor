@@ -542,6 +542,16 @@ class NavigationPageState extends State<NavigationPage> {
     }
   }
 
+  /// 点候选地点：用它回到寻路流程，相当于用准确名称重新说了一遍。
+  Future<void> _navigateToCandidate(WayfindingDestination item) async {
+    final name = item.name.trim();
+    if (name.isEmpty) return;
+    _nlInput.text = name;
+    _nlInput.selection = TextSelection.collapsed(offset: name.length);
+    setState(() => _nlError = null);
+    await _submitNaturalLanguage();
+  }
+
   /// 把寻路结果应用到页面：切到目的地楼层、回填起终点、显示路线并播报。
   Future<void> _applyWayfinding(WayfindingResult result) async {
     final destination = result.destination;
@@ -868,15 +878,44 @@ class NavigationPageState extends State<NavigationPage> {
               result.hint.isEmpty ? '没有找到这个地点' : result.hint,
               style: const TextStyle(color: MijiColors.subText, fontSize: 12),
             ),
-            if (result.candidates.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  '可能是：${result.candidates.map((item) => '${item.floorLabel}${item.name}').join('、')}',
-                  style:
-                      const TextStyle(color: MijiColors.blue, fontSize: 12),
-                ),
+            // 没命中时把楼里已命名的地点做成可点候选：点一下即可直接导航
+            if (result.candidates.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text(
+                '点一下直接导航：',
+                style: TextStyle(color: MijiColors.subText, fontSize: 11),
               ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: result.candidates
+                    .map(
+                      (item) => GestureDetector(
+                        onTap: () => _navigateToCandidate(item),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(.92),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: MijiColors.blue.withOpacity(.35)),
+                          ),
+                          child: Text(
+                            '${item.floorLabel} ${item.name}',
+                            style: const TextStyle(
+                              color: MijiColors.blue,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
           ],
         ),
       );

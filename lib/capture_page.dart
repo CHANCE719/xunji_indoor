@@ -1752,6 +1752,9 @@ class _CapturePageState extends State<CapturePage> {
             : score >= 55
                 ? const Color(0xFFE8A33D)
                 : MijiColors.coral;
+    final delta = _qualityBeforeScore != null && _qualityBeforeScore != score
+        ? score - _qualityBeforeScore!
+        : null;
 
     return FrostCard(
       padding: const EdgeInsets.all(14),
@@ -1762,9 +1765,14 @@ class _CapturePageState extends State<CapturePage> {
             children: [
               Icon(Icons.fact_check_rounded, color: color),
               const SizedBox(width: 8),
-              const Text('建图质量诊断',
-                  style: TextStyle(
-                      color: MijiColors.ink, fontWeight: FontWeight.w900)),
+              // 标题让位给分数：标题过长时省略标题，分数永远完整可见
+              const Expanded(
+                child: Text('建图质量诊断',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: MijiColors.ink, fontWeight: FontWeight.w900)),
+              ),
               if (_qualityLoading) ...[
                 const SizedBox(width: 8),
                 const SizedBox(
@@ -1773,10 +1781,9 @@ class _CapturePageState extends State<CapturePage> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               ],
-              const Spacer(),
-              if (source == 'ai')
+              if (source == 'ai') ...[
+                const SizedBox(width: 6),
                 Container(
-                  margin: const EdgeInsets.only(right: 6),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
@@ -1789,17 +1796,10 @@ class _CapturePageState extends State<CapturePage> {
                           fontSize: 10,
                           fontWeight: FontWeight.w700)),
                 ),
-              Flexible(
-                child: Text(
-                  '$score 分 · $grade'
-                  '${_qualityBeforeScore != null && _qualityBeforeScore != score ? '（较上次 ${score - _qualityBeforeScore! >= 0 ? '+' : ''}${score - _qualityBeforeScore!}）' : ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                      color: color, fontWeight: FontWeight.w900),
-                ),
-              ),
+              ],
+              const SizedBox(width: 8),
+              Text('$score 分 · $grade',
+                  style: TextStyle(color: color, fontWeight: FontWeight.w900)),
             ],
           ),
           const SizedBox(height: 10),
@@ -1807,6 +1807,8 @@ class _CapturePageState extends State<CapturePage> {
             spacing: 6,
             runSpacing: 6,
             children: [
+              if (delta != null && delta != 0)
+                _qualityChip('较上次 ${delta > 0 ? '+' : ''}$delta'),
               if (coverage != null)
                 _qualityChip('连通 ${(coverage * 100).round()}%'),
               if (cycles != null) _qualityChip('闭环 $cycles 处'),

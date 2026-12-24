@@ -246,6 +246,18 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
     }
   }
 
+  /// 用候选地点名重试导航：相当于把准确名字重新说了一遍。
+  void _retryNavigate(_AgentItem from, String name) {
+    final building = (from.action.args['building'] ?? '').toString();
+    final args = <String, dynamic>{'query': name};
+    if (building.isNotEmpty) args['building'] = building;
+    final next = _AgentItem(
+      action: AgentAction(type: 'navigate', args: args),
+    );
+    setState(() => _items.add(next));
+    _run(next);
+  }
+
   Future<void> _toggleVoice() async {
     if (_listening) {
       await VoiceService.stopListening();
@@ -632,6 +644,46 @@ class _AgentCommandSheetState extends State<AgentCommandSheet> {
                   ],
                 ),
               ),
+            // 没命中的导航：把楼里已命名的地点做成候选，点一下直接导航
+            if (action.type == 'navigate' &&
+                !result.matched &&
+                result.candidateNames.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              const Text(
+                '点一下直接导航：',
+                style: TextStyle(fontSize: 12, color: MijiColors.subText),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: result.candidateNames
+                    .map(
+                      (name) => GestureDetector(
+                        onTap: () => _retryNavigate(item, name),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F6FF),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: MijiColors.blue.withOpacity(.35)),
+                          ),
+                          child: Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: MijiColors.blue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
             if (action.type == 'navigate' && result.message.trim().isNotEmpty)
               Align(
                 alignment: Alignment.centerRight,

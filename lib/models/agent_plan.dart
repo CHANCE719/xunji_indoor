@@ -158,6 +158,20 @@ class AgentExecutionResult {
         .toList();
   }
 
+  /// 导航动作是否命中了目的地。
+  bool get matched => data['matched'] == true;
+
+  /// 导航未命中时，后端给出的可导航候选地点名。
+  List<String> get candidateNames {
+    final raw = data['candidates'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map((item) => (item['name'] ?? '').toString())
+        .where((name) => name.isNotEmpty)
+        .toList();
+  }
+
   /// 分享码等需要用户复制的结果。
   String get shareCode => (data['code'] ?? '').toString();
 }
