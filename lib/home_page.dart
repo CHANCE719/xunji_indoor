@@ -1018,6 +1018,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             style: TextStyle(
                 color: MijiColors.subText, fontSize: 12, height: 1.45),
           ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                _assistantInput.clear();
+                Navigator.pushNamed(context, '/assistant');
+              },
+              icon: const Icon(Icons.smart_toy_rounded, size: 18),
+              label: const Text('进入 AI 助手'),
+            ),
+          ),
         ],
       ),
     );

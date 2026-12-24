@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'services/api_service.dart';
+import 'services/assistant_chat_store.dart';
 import 'miji_visual_system.dart';
 
 class AiAssistantPage extends StatefulWidget {
@@ -23,6 +24,7 @@ class _AiMessage {
 class _AiAssistantPageState extends State<AiAssistantPage> {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
+  final AssistantChatStore _store = AssistantChatStore();
   final List<_AiMessage> _messages = [];
   bool _sending = false;
   String? _error;
@@ -30,13 +32,43 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
   @override
   void initState() {
     super.initState();
+    _restore();
+  }
+
+  /// 先恢复当前账号的历史对话，再处理从首页带入的首句提问。
+  Future<void> _restore() async {
+    final saved = await _store.load();
+    if (!mounted) return;
+    if (saved.isNotEmpty) {
+      setState(() {
+        _messages.addAll(
+          saved.map(
+            (item) => _AiMessage(
+              (item['role'] ?? 'user').toString(),
+              (item['content'] ?? '').toString(),
+            ),
+          ),
+        );
+      });
+      _scrollToBottom();
+    }
     final initial = widget.initialMessage?.trim();
     if (initial != null && initial.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _input.text = initial;
-        _send();
-      });
+      _input.text = initial;
+      await _send();
     }
+  }
+
+  /// 每次对话变化后落盘，按账号隔离，最多保留最近 200 条。
+  void _persist() {
+    _store.save(
+      _messages
+          .map((message) => {
+                'role': message.role,
+                'content': message.content,
+              })
+          .toList(),
+    );
   }
 
   @override
@@ -55,10 +87,15 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       _sending = true;
       _error = null;
     });
+    _persist();
     _scrollToBottom();
     try {
+      // 只把最近 20 条发给模型，避免历史越长越慢、越贵。
+      final recent = _messages.length > 20
+          ? _messages.sublist(_messages.length - 20)
+          : _messages;
       final reply = await ApiService.chatAssistant(
-        _messages
+        recent
             .map((message) => {
                   'role': message.role,
                   'content': message.content,
@@ -70,6 +107,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         _messages.add(_AiMessage('assistant', reply));
         _sending = false;
       });
+      _persist();
     } catch (e) {
       if (!mounted) return;
       setState(() {
