@@ -69,6 +69,11 @@ class _CapturePageState extends State<CapturePage> {
   bool _qualityLoading = false;
   String? _qualityError;
 
+  // 补拍模式：本次上传追加到已有路网，而不是整层覆盖
+  bool _supplementMode = false;
+  List<String> _supplementTargets = const [];
+  int? _qualityBeforeScore;
+
   @override
   void initState() {
     super.initState();
@@ -758,6 +763,8 @@ class _CapturePageState extends State<CapturePage> {
       _uploadError = null;
       _job = null;
       _jobId = null;
+      // 记录补拍前的分数，重建后展示「较上次 ±N 分」
+      _qualityBeforeScore = (_quality?['score'] as num?)?.toInt();
       _clearQuality();
     });
     try {
@@ -765,6 +772,7 @@ class _CapturePageState extends State<CapturePage> {
         floorId,
         videoPath,
         markers: _markers,
+        supplement: _supplementMode,
       );
       if (!mounted) return;
       setState(() => _jobId = jobId);
@@ -832,16 +840,23 @@ class _CapturePageState extends State<CapturePage> {
       final status = job['status']?.toString();
       if (status == 'succeeded') {
         _jobTimer?.cancel();
-        setState(() => _uploading = false);
+        final wasSupplement = _supplementMode;
+        setState(() {
+          _uploading = false;
+          if (wasSupplement) {
+            _supplementMode = false;
+            _supplementTargets = const [];
+          }
+        });
         final floorId = _floorId;
         if (floorId != null) {
           await HistoryManager().addHistoryItem(
             type: '地图重建',
-            title: '重建完成',
-            description: '楼层路网已生成',
+            title: wasSupplement ? '补拍合并完成' : '重建完成',
+            description: wasSupplement ? '本次扫描已追加到该楼层路网' : '楼层路网已生成',
           );
         }
-        _showSnack('重建完成，路网已生成');
+        _showSnack(wasSupplement ? '补拍已合并到本层路网' : '重建完成，路网已生成');
         widget.onUploaded?.call();
         // 重建完成后自动跑一次质量诊断，直接在任务卡下方展示
         await _loadQuality(ai: true);
@@ -917,6 +932,9 @@ class _CapturePageState extends State<CapturePage> {
     setState(() {
       _floorId = id;
       _clearQuality();
+      _supplementMode = false;
+      _supplementTargets = const [];
+      _qualityBeforeScore = null;
     });
     FloorInfo? floor;
     for (final item in _floors) {
@@ -967,8 +985,14 @@ class _CapturePageState extends State<CapturePage> {
               _buildVideoInfo(),
             ],
             const SizedBox(height: 14),
+            if (_supplementMode) ...[
+              _buildSupplementBanner(),
+              const SizedBox(height: 10),
+            ],
             MijiPrimaryButton(
-              text: _uploading ? '上传/处理中...' : '上传并重建路网',
+              text: _uploading
+                  ? '上传/处理中...'
+                  : (_supplementMode ? '上传并追加到本层' : '上传并重建路网'),
               icon: _uploading ? null : Icons.cloud_upload_rounded,
               onPressed: (_uploading ||
                       _videoPath == null ||
@@ -1079,6 +1103,9 @@ class _CapturePageState extends State<CapturePage> {
                   setState(() {
                     _buildingId = id;
                     _clearQuality();
+                    _supplementMode = false;
+                    _supplementTargets = const [];
+                    _qualityBeforeScore = null;
                   });
                   _loadFloors(id);
                 },
@@ -1535,6 +1562,95 @@ class _CapturePageState extends State<CapturePage> {
     );
   }
 
+  /// 补拍模式横幅：说明本次上传是追加合并，并给出补拍要点。
+  Widget _buildSupplementBanner() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: MijiColors.blue.withOpacity(.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: MijiColors.blue.withOpacity(.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.add_road_rounded,
+                  color: MijiColors.blue, size: 18),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('补拍模式：只追加，不覆盖',
+                    style: TextStyle(
+                        color: MijiColors.ink,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900)),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _supplementMode = false;
+                  _supplementTargets = const [];
+                }),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: const Text('退出补拍'),
+              ),
+            ],
+          ),
+          const Text(
+            '本次重建会按「同名标记点」对齐后合并进本层已有路网，原有走廊、房间不会被删除。',
+            style: TextStyle(color: MijiColors.subText, fontSize: 11, height: 1.45),
+          ),
+          if (_supplementTargets.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            ..._supplementTargets.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.place_outlined,
+                        size: 13, color: MijiColors.blue),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(item,
+                          style: const TextStyle(
+                              color: MijiColors.text,
+                              fontSize: 11,
+                              height: 1.4)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          const Text(
+            '开始录制后，先走到地图里已命名的地点（如主楼梯、大门），在那里打一个同名标记，'
+            '后端才能把新片段对齐到原图；只有 1 个同名点也能对齐，但建议打 2 个。',
+            style: TextStyle(color: MijiColors.subText, fontSize: 11, height: 1.45),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 从诊断结果进入补拍模式：本次上传按同名锚点合并，不覆盖已有路网。
+  void _startSupplement(List<String> suggestions) {
+    final floorLabel = (_quality?['floorLabel'] ?? '').toString();
+    setState(() {
+      _supplementMode = true;
+      _supplementTargets = suggestions.take(2).toList();
+    });
+    _showSnack(
+      '已开启补拍模式${floorLabel.isEmpty ? '' : '：$floorLabel'}，'
+      '上传后追加到已有路网',
+    );
+  }
+
   Widget _buildQualityCard() {
     if (_quality == null) {
       if (_qualityLoading) {
@@ -1626,9 +1742,12 @@ class _CapturePageState extends State<CapturePage> {
                           fontSize: 10,
                           fontWeight: FontWeight.w700)),
                 ),
-              Text('$score 分 · $grade',
-                  style: TextStyle(
-                      color: color, fontWeight: FontWeight.w900)),
+              Text(
+                '$score 分 · $grade'
+                '${_qualityBeforeScore != null && _qualityBeforeScore != score ? '（较上次 ${score - _qualityBeforeScore! >= 0 ? '+' : ''}${score - _qualityBeforeScore!}）' : ''}',
+                style: TextStyle(
+                    color: color, fontWeight: FontWeight.w900),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -1713,6 +1832,13 @@ class _CapturePageState extends State<CapturePage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
+              TextButton.icon(
+                onPressed: _qualityLoading
+                    ? null
+                    : () => _startSupplement(suggestions),
+                icon: const Icon(Icons.add_road_rounded, size: 18),
+                label: const Text('去补拍'),
+              ),
               TextButton.icon(
                 onPressed:
                     _qualityLoading ? null : () => _loadQuality(ai: false),

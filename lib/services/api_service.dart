@@ -368,10 +368,12 @@ class ApiService {
     _ensureSuccess(response);
   }
 
+  /// 上传视频重建该楼层路网；supplement=true 表示补拍，后端按同名锚点合并进已有路网。
   static Future<String> reconstructFloor(
     String floorId,
     String videoPath, {
     required List<Map<String, dynamic>> markers,
+    bool supplement = false,
   }) async {
     final request = http.MultipartRequest(
       'POST',
@@ -379,6 +381,7 @@ class ApiService {
     );
     request.headers.addAll(_authHeaders);
     request.fields['markers'] = json.encode(markers);
+    request.fields['mode'] = supplement ? 'supplement' : 'replace';
     request.files.add(await http.MultipartFile.fromPath('video', videoPath));
     try {
       final streamed = await request.send().timeout(_uploadTimeout);
