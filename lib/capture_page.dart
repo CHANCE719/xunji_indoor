@@ -1789,11 +1789,16 @@ class _CapturePageState extends State<CapturePage> {
                           fontSize: 10,
                           fontWeight: FontWeight.w700)),
                 ),
-              Text(
-                '$score 分 · $grade'
-                '${_qualityBeforeScore != null && _qualityBeforeScore != score ? '（较上次 ${score - _qualityBeforeScore! >= 0 ? '+' : ''}${score - _qualityBeforeScore!}）' : ''}',
-                style: TextStyle(
-                    color: color, fontWeight: FontWeight.w900),
+              Flexible(
+                child: Text(
+                  '$score 分 · $grade'
+                  '${_qualityBeforeScore != null && _qualityBeforeScore != score ? '（较上次 ${score - _qualityBeforeScore! >= 0 ? '+' : ''}${score - _qualityBeforeScore!}）' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                      color: color, fontWeight: FontWeight.w900),
+                ),
               ),
             ],
           ),
@@ -1876,8 +1881,10 @@ class _CapturePageState extends State<CapturePage> {
                 ),
           ],
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 4,
+            runSpacing: 2,
             children: [
               TextButton.icon(
                 onPressed: _qualityLoading
@@ -1885,14 +1892,25 @@ class _CapturePageState extends State<CapturePage> {
                     : () => _startSupplement(suggestions),
                 icon: const Icon(Icons.add_road_rounded, size: 18),
                 label: const Text('去补拍'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ),
               TextButton.icon(
                 onPressed:
                     _qualityLoading ? null : () => _loadQuality(ai: false),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('重新计算'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ),
-              const SizedBox(width: 4),
               OutlinedButton.icon(
                 onPressed:
                     _qualityLoading ? null : () => _loadQuality(ai: true),
@@ -1901,7 +1919,8 @@ class _CapturePageState extends State<CapturePage> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: MijiColors.blue,
                   side: BorderSide(color: MijiColors.blue.withOpacity(.5)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  visualDensity: VisualDensity.compact,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                   textStyle: const TextStyle(
