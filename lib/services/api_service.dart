@@ -10,6 +10,7 @@ import '../models/building.dart';
 import '../models/graph_models.dart';
 import '../models/localization_result.dart';
 import '../models/user.dart';
+import '../models/wayfinding_result.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -486,6 +487,38 @@ class ApiService {
       'endNodeId': endNodeId,
     });
     return RouteResult.fromJson(_decodeObject(response));
+  }
+
+  /// 自然语言寻路：一句话目的地（如「带我去最近的洗手间」）由后端解析成地点并算路线，
+  /// 返回结果里带 `ttsText` 供语音播报。不传 startNodeId 时只做地点检索。
+  static Future<WayfindingResult> navigateByText({
+    required String buildingId,
+    required String query,
+    String? startNodeId,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            ApiConfig.endpoint('/api/route/navigate'),
+            headers: {
+              ..._authHeaders,
+              'Content-Type': 'application/json; charset=utf-8',
+            },
+            body: json.encode({
+              'buildingId': buildingId,
+              'query': query,
+              if (startNodeId != null && startNodeId.isNotEmpty)
+                'startNodeId': startNodeId,
+            }),
+          )
+          .timeout(const Duration(seconds: 45));
+      return WayfindingResult.fromJson(_decodeObject(response));
+    } on TimeoutException {
+      throw ApiException('寻路解析超时，请稍后重试');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException('寻路失败：$e');
+    }
   }
 
   // ---------------- 地图分享 ----------------

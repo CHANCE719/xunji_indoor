@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import 'building_overview_page.dart';
 import 'graph_editor_page.dart';
@@ -7,10 +8,12 @@ import 'pointcloud_page.dart';
 import 'models/building.dart';
 import 'models/graph_models.dart';
 import 'models/localization_result.dart';
+import 'models/wayfinding_result.dart';
 import 'services/api_service.dart';
 import 'services/history_manager.dart';
 import 'services/local_store.dart';
 import 'services/offline_router.dart';
+import 'services/voice_service.dart';
 import 'widgets/route_canvas.dart';
 import 'miji_visual_system.dart';
 
@@ -65,10 +68,29 @@ class NavigationPageState extends State<NavigationPage> {
   LocalizationResult? _localization;
   Future<void>? _buildingsFuture;
 
+  // 自然语言 / 语音寻路
+  final TextEditingController _nlInput = TextEditingController();
+  bool _nlLoading = false;
+  String? _nlError;
+  bool _listening = false;
+  bool _voiceEnabled = true; // 寻路成功后是否自动播报
+  WayfindingResult? _wayfinding;
+
   @override
   void initState() {
     super.initState();
+    VoiceService.onSpeechResult = _handleSpeechResult;
+    VoiceService.onSpeechError = _handleSpeechError;
     _buildingsFuture = _loadBuildings();
+  }
+
+  @override
+  void dispose() {
+    VoiceService.onSpeechResult = null;
+    VoiceService.onSpeechError = null;
+    VoiceService.stopListening();
+    _nlInput.dispose();
+    super.dispose();
   }
 
   Future<void> reload() {
@@ -162,6 +184,9 @@ class NavigationPageState extends State<NavigationPage> {
       _route = null;
       _routeError = null;
       _localization = null;
+      _wayfinding = null;
+      _nlError = null;
+      _nlInput.clear();
     });
     await _loadFloors(building.id, floorId: floorId);
   }
@@ -294,6 +319,7 @@ class NavigationPageState extends State<NavigationPage> {
   void _handleNodeTap(GraphNode node) {    setState(() {
       _route = null;
       _routeError = null;
+      _wayfinding = null;
       if (_startNodeId == null || _endNodeId != null) {
         _startNodeId = node.id;
         _endNodeId = null;
@@ -430,6 +456,159 @@ class NavigationPageState extends State<NavigationPage> {
     );
   }
 
+  // ---------------- 自然语言 / 语音寻路 ----------------
+
+  /// 寻路起点：优先用已选起点，其次用拍照定位得到的最近节点。
+  String? get _wayfindingStart {
+    final loc = _localization;
+    if (loc != null &&
+        loc.matched &&
+        loc.buildingId == _selectedBuilding?.id &&
+        (loc.nodeId ?? '').isNotEmpty) {
+      return loc.nodeId;
+    }
+    return _startNodeId;
+  }
+
+  void _handleSpeechResult(String text, bool isFinal) {
+    if (!mounted) return;
+    setState(() {
+      _nlInput.text = text;
+      _nlInput.selection = TextSelection.collapsed(offset: text.length);
+      if (isFinal) _listening = false;
+    });
+    if (isFinal) _submitNaturalLanguage();
+  }
+
+  void _handleSpeechError(String message) {
+    if (!mounted) return;
+    setState(() {
+      _listening = false;
+      _nlError = message;
+    });
+  }
+
+  Future<void> _toggleVoiceInput() async {
+    if (_listening) {
+      await VoiceService.stopListening();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    final status = await Permission.microphone.request();
+    if (!mounted) return;
+    if (!status.isGranted) {
+      setState(() => _nlError = '需要麦克风权限才能语音输入');
+      return;
+    }
+    final started = await VoiceService.startListening();
+    if (!mounted) return;
+    if (!started) {
+      setState(() => _nlError = '当前设备没有可用的语音识别，请直接输入文字');
+      return;
+    }
+    setState(() {
+      _listening = true;
+      _nlError = null;
+    });
+  }
+
+  Future<void> _submitNaturalLanguage() async {
+    final text = _nlInput.text.trim();
+    final building = _selectedBuilding;
+    if (text.isEmpty || _nlLoading || building == null) return;
+    if (!await LocalStore().ensureConnectivity()) {
+      if (!mounted) return;
+      setState(() => _nlError = '离线时不支持自然语言寻路，可手动选择起终点计算');
+      return;
+    }
+    setState(() {
+      _nlLoading = true;
+      _nlError = null;
+    });
+    try {
+      final result = await ApiService.navigateByText(
+        buildingId: building.id,
+        query: text,
+        startNodeId: _wayfindingStart,
+      );
+      if (!mounted) return;
+      await _applyWayfinding(result);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _nlError = e.toString();
+        _nlLoading = false;
+      });
+    }
+  }
+
+  /// 把寻路结果应用到页面：切到目的地楼层、回填起终点、显示路线并播报。
+  Future<void> _applyWayfinding(WayfindingResult result) async {
+    final destination = result.destination;
+    if (!result.matched || destination == null) {
+      setState(() {
+        _wayfinding = result;
+        _nlLoading = false;
+      });
+      await _speakTts(result.ttsText);
+      return;
+    }
+
+    FloorInfo? targetFloor;
+    for (final floor in _floors) {
+      if (floor.level == destination.level) {
+        targetFloor = floor;
+        break;
+      }
+    }
+    if (targetFloor != null && _selectedFloor?.id != targetFloor.id) {
+      await _selectFloor(targetFloor);
+    }
+    if (!mounted) return;
+    setState(() {
+      _wayfinding = result;
+      _nlLoading = false;
+      _nlError = null;
+      _route = result.route;
+      _routeOffline = false;
+      _routeError = null;
+      final nodeIds = result.route?.nodeIds ?? const <String>[];
+      if (nodeIds.isNotEmpty) {
+        _startNodeId = nodeIds.first;
+      }
+      final endId = destination.nodeId;
+      if (endId != null && endId.isNotEmpty) {
+        _endNodeId = endId;
+      }
+    });
+
+    final route = result.route;
+    if (route == null && result.hint.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.hint)),
+      );
+    }
+    if (route != null) {
+      await HistoryManager().addHistoryItem(
+        type: '室内导航',
+        title: '语音/自然语言寻路',
+        description: '${result.query} → ${destination.floorLabel} ${destination.name}，'
+            '${route.distanceMeters.toStringAsFixed(1)} 米',
+      );
+    }
+    await _speakTts(result.ttsText);
+  }
+
+  Future<void> _speakTts(String text, {bool notifyOnFailure = false}) async {
+    if (!_voiceEnabled || text.trim().isEmpty) return;
+    final spoken = await VoiceService.speak(text);
+    if (!spoken && notifyOnFailure && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('系统语音播报不可用，可在系统设置里安装中文语音包')),
+      );
+    }
+  }
+
   /// 在线时缓存整栋楼路网（含跨层楼梯边），供离线路由与立体总览使用。
   Future<void> _cacheBuildingGraph(String buildingId) async {
     if (!await LocalStore().ensureConnectivity()) return;
@@ -545,6 +724,8 @@ class NavigationPageState extends State<NavigationPage> {
         children: [
           _buildBuildingSelector(),
           const SizedBox(height: 14),
+          _buildNaturalLanguageCard(),
+          const SizedBox(height: 14),
           _buildFloorSelector(),
           const SizedBox(height: 16),
           _buildCanvasCard(),
@@ -570,6 +751,216 @@ class NavigationPageState extends State<NavigationPage> {
         ],
       ),
     );
+  }
+
+  Widget _buildNaturalLanguageCard() {
+    final result = _wayfinding;
+    return FrostCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.record_voice_over_rounded,
+                  color: MijiColors.blue, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  '语音 / 自然语言寻路',
+                  style: TextStyle(
+                      color: MijiColors.ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900),
+                ),
+              ),
+              Text(
+                _voiceEnabled ? '播报开' : '播报关',
+                style: const TextStyle(color: MijiColors.subText, fontSize: 11),
+              ),
+              Switch(
+                value: _voiceEnabled,
+                activeColor: MijiColors.blue,
+                onChanged: (value) => setState(() => _voiceEnabled = value),
+              ),
+            ],
+          ),
+          const Text(
+            '说一句“带我去最近的洗手间”“去放射科”，自动识别目的地、算路线并语音播报',
+            style: TextStyle(color: MijiColors.subText, fontSize: 11, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _nlInput,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _submitNaturalLanguage(),
+                  style: const TextStyle(color: MijiColors.ink, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: '例如：带我去最近的洗手间',
+                    hintStyle: const TextStyle(
+                        color: MijiColors.subText, fontSize: 13),
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.white.withOpacity(.9),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 11),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: _listening ? '停止聆听' : '语音输入',
+                onPressed: _toggleVoiceInput,
+                icon: Icon(
+                  _listening ? Icons.mic_rounded : Icons.mic_none_rounded,
+                  color: _listening ? MijiColors.coral : MijiColors.blue,
+                ),
+              ),
+              IconButton(
+                tooltip: '开始寻路',
+                onPressed: _nlLoading ? null : _submitNaturalLanguage,
+                icon: _nlLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.send_rounded, color: MijiColors.blue),
+              ),
+            ],
+          ),
+          if (_nlLoading)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                '正在理解目的地并查询路网…',
+                style: TextStyle(color: MijiColors.subText, fontSize: 11),
+              ),
+            ),
+          if (_nlError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _nlError!,
+                style: const TextStyle(color: MijiColors.coral, fontSize: 12),
+              ),
+            ),
+          if (result != null) _buildWayfindingSummary(result),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWayfindingSummary(WayfindingResult result) {
+    final destination = result.destination;
+    if (!result.matched || destination == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              result.hint.isEmpty ? '没有找到这个地点' : result.hint,
+              style: const TextStyle(color: MijiColors.subText, fontSize: 12),
+            ),
+            if (result.candidates.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '可能是：${result.candidates.map((item) => '${item.floorLabel}${item.name}').join('、')}',
+                  style:
+                      const TextStyle(color: MijiColors.blue, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    final distance = result.distanceMeters;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: MijiColors.blue.withOpacity(.08),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.check_circle_rounded,
+                  color: MijiColors.blue, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${destination.floorLabel} · ${destination.name}'
+                  '${destination.fromRegion ? '（区域匹配）' : ''}',
+                  style: const TextStyle(
+                      color: MijiColors.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (result.intentSource == 'ai')
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: MijiColors.purple.withOpacity(.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'AI 解析',
+                    style: TextStyle(
+                        color: MijiColors.purple,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          ),
+          if (distance != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '全程约 ${distance.toStringAsFixed(0)} 米'
+                '${result.estimateMinutes != null ? ' · 步行约 ${_formatMinutes(result.estimateMinutes!)} 分钟' : ''}',
+                style: const TextStyle(color: MijiColors.subText, fontSize: 12),
+              ),
+            ),
+          if (result.hint.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                result.hint,
+                style: const TextStyle(color: MijiColors.subText, fontSize: 11),
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: result.ttsText.isEmpty
+                  ? null
+                  : () => _speakTts(result.ttsText, notifyOnFailure: true),
+              icon: const Icon(Icons.volume_up_rounded, size: 18),
+              label: const Text('播报'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatMinutes(double minutes) {
+    final value = minutes < 1 ? 1 : minutes.round();
+    return '$value';
   }
 
   Widget _buildBuildingSelector() {
